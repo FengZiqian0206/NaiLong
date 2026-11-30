@@ -4,14 +4,13 @@ export function createFamilyPhoto(root, { clearInput, focusGame }) {
   const doc = root.ownerDocument;
   const stylesheet = doc.createElement('link');
   stylesheet.rel = 'stylesheet';
-  stylesheet.href = new URL('./family-photo.css?v=20261201', import.meta.url).href;
+  stylesheet.href = new URL('./family-photo.css?v=20261201-buttons', import.meta.url).href;
   doc.head.append(stylesheet);
 
   const dialog = doc.createElement('dialog');
   dialog.className = 'family-photo-dialog';
   dialog.setAttribute('aria-label', '全家福 / Family photo');
   dialog.innerHTML = `<div class="family-photo-shell">
-    <div class="family-photo-decoration" aria-hidden="true"></div>
     <div class="family-photo-card">
       <div class="family-photo-sides" id="family-photo-sides">
         <div class="family-photo-front">
@@ -78,6 +77,7 @@ export function createFamilyPhoto(root, { clearInput, focusGame }) {
       clearInput();
       dialog.showModal();
       flip.focus({ preventScroll: true });
+      dialog.scrollTop = 0;
     },
   };
 }

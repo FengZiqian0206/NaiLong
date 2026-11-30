@@ -5,57 +5,29 @@
 }
 
 .family-photo-dialog {
-  width: min(980px, calc(100vw - 20px));
+  width: min(760px, calc(100vw - 16px));
   max-width: none;
   max-height: calc(100dvh - 16px);
   margin: auto;
-  padding: 64px 0 16px;
+  padding: 14px;
   border: 0;
   background: transparent;
   color: #573a24;
   overflow: auto;
-  scrollbar-width: thin;
-  filter: drop-shadow(0 14px 20px #210e0c66);
+  scrollbar-width: none;
 }
+
+.family-photo-dialog::-webkit-scrollbar { display: none; }
 
 .family-photo-dialog::backdrop {
   background: #21181599;
 }
 
 .family-photo-shell {
-  position: relative;
-  isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(16px, 3vw, 40px);
-  padding: clamp(20px, 3.2vw, 34px) clamp(33px, 7vw, 74px);
-}
-
-.family-photo-decoration {
-  position: absolute;
-  z-index: -1;
-  inset: -15% 0 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.family-photo-decoration::before {
-  content: "";
-  position: absolute;
-  inset: -14.8% 0 -21.7%;
-  background: url("./assets/home/family-photo-frame.webp") center / 100% 100%;
-  /* Keep the reference frame and its overhanging leaves, clipping the screenshot margins. */
-  clip-path: polygon(
-    1.87% 35%, 2.6% 30.3%, 4.89% 23.8%, 3.48% 23.45%, 3.87% 21.15%, 4.94% 17.8%,
-    5.7% 16.8%, 6.4% 17.25%, 7.15% 18.5%, 8.8% 16.65%, 8.65% 14.7%, 9.3% 13.3%,
-    10.45% 13.35%, 11.65% 16.15%, 12% 13%, 12.5% 12.55%, 13.6% 13.15%, 14.65% 15.35%,
-    14.95% 17.4%, 14.7% 17.7%, 13.75% 17.4%, 14.05% 20.85%, 16.8% 20.85%,
-    17.35% 19.25%, 18.15% 18.7%, 18.9% 19.8%, 19.6% 20.9%, 92.35% 20.9%,
-    93.05% 21.65%, 94.45% 26.4%, 95.75% 30.75%, 96.15% 33.35%, 96.13% 72.65%,
-    95.75% 75.05%, 94.35% 78.85%, 93.05% 82.65%, 92.6% 83.5%, 6.15% 83.6%, 5.35% 83.2%,
-    4.65% 81.85%, 2.72% 76.8%, 1.95% 73.3%, 1.78% 68%
-  );
+  grid-template-columns: minmax(0, 1fr) clamp(169px, 25vw, 190px);
+  align-items: end;
+  gap: clamp(12px, 2.5vw, 24px);
 }
 
 .family-photo-card { perspective: 1100px; min-width: 0; }
@@ -100,64 +72,63 @@
   border: 1px solid #b8835066;
   background: radial-gradient(ellipse at 43% 38%, #fff3d7 20%, #efcf9f 100%);
   color: #543622;
-  font: clamp(18px, 2.15vw, 23px)/1.55 "NaiLong Family Hand", "Kaiti SC", KaiTi, serif;
+  font: clamp(18px, 2.15vw, 22px)/1.55 "NaiLong Family Hand", "Kaiti SC", KaiTi, serif;
 }
 
 .family-photo-note p { margin: 0; text-wrap: balance; }
 
 .family-photo-actions {
   display: grid;
-  gap: 12px;
+  gap: 7px;
 }
 
 .family-photo-actions button {
+  --wash: #fff5db50;
+  --shade: #e3ac7045;
   min-width: 0;
-  min-height: 54px;
-  padding: 10px;
-  border: 1px solid #9d683a;
-  border-radius: 7px;
-  background: linear-gradient(175deg, #fff6de, #f3d4a6);
-  box-shadow: inset 0 1px 0 #fff9eb, 0 2px 0 #9d683a70;
-  color: #543622;
+  min-height: 46px;
+  padding: 5px 8px;
+  border: 2px solid #875b40;
+  border-radius: 8px 6px;
+  background: linear-gradient(175deg, var(--wash), var(--shade)),
+    #f2d6ad url("./assets/home/family-photo-frame.webp") center 58% / 145% 260%;
+  box-shadow: inset 0 0 0 1px #fff1d4a8, inset 0 -2px #ac774766, 0 2px 5px #2a180e66;
+  color: #472c1c;
   font: inherit;
   cursor: pointer;
 }
 
 .family-photo-actions [data-photo-action="flip"] {
-  border-color: #6c4c33;
-  background: linear-gradient(170deg, #955f39, #754a31);
-  box-shadow: inset 0 1px 0 #d5a370, 0 2px 0 #79543b85;
-  color: #fff3db;
+  --wash: #dba96938;
+  --shade: #b97a4140;
+  border-color: #71462c;
 }
 
-.family-photo-actions button:hover { filter: brightness(1.12); }
-.family-photo-actions button:focus-visible { outline: 2px solid #5d4c28; outline-offset: 4px; }
+.family-photo-actions button:hover { filter: brightness(1.09); }
+.family-photo-actions button:focus-visible { outline: 2px solid #ffdd9b; outline-offset: 2px; }
 .family-photo-actions button:active { transform: translateY(1px); }
 
 .family-photo-actions span { display: block; }
 .family-photo-actions [lang="zh-Hans"] {
-  font: clamp(16px, 2vw, 19px)/1.2 "NaiLong Family Hand", "Kaiti SC", KaiTi, serif;
+  font: 15px/1.2 "NaiLong Family Hand", "Kaiti SC", KaiTi, serif;
 }
-.family-photo-actions [lang="en"] { margin-top: 4px; font: 13px/1.2 Georgia, serif; }
+.family-photo-actions [lang="en"] { margin-top: 2px; font: 12px/1.15 Georgia, serif; }
 
-@media (max-width: 680px) {
+@media (max-width: 580px) {
   .family-photo-dialog {
-    width: min(448px, calc(100vw - 16px));
-    padding-top: 10px;
+    width: min(428px, calc(100vw - 12px));
+    padding: 10px;
   }
   .family-photo-shell {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    padding: 0 21px 16px;
+    gap: 10px;
   }
-  .family-photo-decoration { inset: auto 0 0; height: 150px; }
-  .family-photo-decoration::before { inset: 0 0 -29px; }
   .family-photo-actions {
+    justify-self: end;
+    width: min(100%, 380px);
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding-top: 12px;
-    gap: 8px;
   }
-  .family-photo-actions button { min-height: 75px; padding: 6px; }
+  .family-photo-actions [lang="zh-Hans"] { font-size: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
