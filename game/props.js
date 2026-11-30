@@ -6,6 +6,7 @@ import { createPropMotion, normalizeMotion } from './prop-motion.js?v=20261127e'
 
 const { ringRadius, totalLength } = WORLD;
 const reach = 3.25;
+const nightExitDistance = reach + 1.15;
 const bounceDuration = .43;
 const fadeDuration = .26;
 const padding = .36;
@@ -21,6 +22,18 @@ const homeNames = {
   'storage-door': ['Storage door', '柜门'], dog: ['Dog', '小狗'], bell: ['Bell', '铃铛'],
   'pink-flowers': ['Pink flowers', '粉花'],
 };
+// The two imported objects keep the IDs of the published Home layout.
+const homeInteractions = new Map([
+  ['storage-door', { requires: ['key'] }],
+  ['daf33741-9ff7-4332-ae74-e45156307a28', {
+    replacement: 'family-photo-complete.webp',
+    requires: ['6f9cea0d-b8dc-4e81-bc42-dd78459e3829', '6a004b9a-51c9-4ad1-b1ee-74f640b0b2fd', '58a1a880-9350-4aa1-99df-2a8b28293f33'],
+  }],
+  ['41f0f81c-7a1c-4026-bb70-ada5c4132d3b', {
+    replacement: 'dog-with-bell.webp',
+    requires: ['f78a27e7-dd69-4cf1-a9fe-da900632d0ec'],
+  }],
+]);
 
 export function propPoint(x, y) {
   return { s: nearestPath(x, y).progress * totalLength, h: Math.hypot(x, y) - ringRadius };
@@ -42,7 +55,7 @@ function propDistance(point, prop, pose = runtimePose(prop)) {
 function nearbyProp(props, point) {
   let nearest = null, best = Infinity;
   for (const prop of props) {
-    if (prop.scripted || !prop.interactive || prop.fadeTime !== null || prop.fall?.gone) continue;
+    if (prop.scripted || prop.completed || !prop.interactive || prop.fadeTime !== null || prop.fall?.gone) continue;
     const pose = runtimePose(prop);
     const distance = propDistance(point, prop, pose);
     if (distance > reach) continue;
@@ -84,7 +97,7 @@ const vertexShader = `
 
 const fragmentShader = `
   uniform sampler2D art;
-  uniform float highlight, opacity;
+  uniform float highlight, opacity, night;
   uniform vec3 outlineColor;
   varying vec2 spriteUV;
   varying vec2 worldSize;
@@ -103,6 +116,7 @@ const fragmentShader = `
   void main() {
     vec4 color = readArt(spriteUV);
     vec3 paint = sRGBTransferEOTF(vec4(clamp(color.rgb / max(color.a, .002), 0., 1.), 1.)).rgb;
+    paint = mix(paint, paint * vec3(.46, .54, .79) + vec3(.009, .016, .040), night);
     float halo = 0.;
     if (highlight > .005 && color.a < .99) {
       float nearEdge = reachAlpha(spriteUV, .115 / worldSize);
@@ -152,7 +166,7 @@ async function uploadTexture(blob) {
   return texture;
 }
 
-export async function createProps(scene, { scriptedIds = [] } = {}) {
+export async function createProps(scene, { scriptedIds = [], night = { value: 0 } } = {}) {
   const props = new Map();
   const scripted = new Set(scriptedIds);
   const collected = new Set();
@@ -160,9 +174,10 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
   const geometry = new THREE.PlaneGeometry(1, 1, 16, 1);
   const warm = new THREE.Color('#ffecae');
   const editColor = new THREE.Color('#b5ffee');
-  let active = null, selected = null, riding = null, zoneLine;
+  let active = null, selected = null, riding = null, nightDoor = null, zoneLine;
 
-  const blocked = prop => prop.requires.some(id => !collected.has(id));
+  const uncollected = id => !collected.has(id);
+  const blocked = prop => prop.requires.some(uncollected) || Boolean(prop.homeInteraction?.requires.some(uncollected));
 
   function placement(prop) {
     const { id, name, nameZh, asset, blob, s, h, width, height, interactive, behavior,
@@ -210,17 +225,19 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
     return placement(prop);
   }
 
-  function mount(definition, texture) {
+  function mount(definition, texture, replacement) {
     texture.premultiplyAlpha = true;
+    if (replacement) replacement.premultiplyAlpha = true;
     const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { art: { value: texture }, bounds: { value: new THREE.Vector4() }, pulse: { value: 1 },
-        orbitOrigin: { value: new THREE.Vector2() }, orbitTurn: { value: 0 },
+        orbitOrigin: { value: new THREE.Vector2() }, orbitTurn: { value: 0 }, night,
         highlight: { value: 0 }, opacity: { value: 1 }, outlineColor: { value: warm } }, vertexShader, fragmentShader });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = definition.asset ? .5 : .6;
     const prop = { ...definition, scripted: scripted.has(definition.id), interactive: definition.interactive !== false,
       behavior: behaviors.has(definition.behavior) ? definition.behavior : 'bounce', requires: [], fallZone: null,
+      homeInteraction: homeInteractions.get(definition.id), texture, replacement, completed: false,
       mesh, elapsed: bounceDuration, fadeTime: null };
     const placed = change(prop, definition);
     props.set(prop.id, prop);
@@ -242,7 +259,7 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
     const [name, nameZh] = homeNames[id] ?? [id, id];
     return mount({ id, asset: id, name, nameZh, s: home.start + (x + width / 2) * home.pixelScale,
       h: (home.baseline - y - height / 2) * home.pixelScale, width: width * home.pixelScale,
-      height: height * home.pixelScale }, texture);
+      height: height * home.pixelScale, behavior: id === 'key' ? 'disappear' : 'bounce' }, texture);
   }));
 
   function ridingPose() {
@@ -251,6 +268,7 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
   }
 
   function resetHazards(player) {
+    nightDoor = null;
     for (const prop of props.values()) prop.fall = prop.travel ? null : createFallingProp(prop, player);
   }
 
@@ -258,6 +276,8 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
     defaults,
     get activeId() { return active?.id ?? null; },
     get ridingId() { return riding?.id ?? null; },
+    get nightActive() { return Boolean(nightDoor); },
+    get completedIds() { return [...props.values()].filter(prop => prop.completed).map(prop => prop.id); },
     get animatingId() { return [...props.values()].find(prop => prop.elapsed < bounceDuration)?.id ?? null; },
     get collectedIds() { return [...collected]; },
     get hazardStates() {
@@ -288,6 +308,7 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
       collected.clear();
       for (const prop of props.values()) {
         prop.fadeTime = null;
+        prop.completed = false;
         prop.elapsed = bounceDuration;
         prop.travel = createPropMotion(prop);
       }
@@ -297,7 +318,8 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
     stepHazards(before, player, dt) {
       let hit = false;
       for (const prop of props.values()) {
-        if (!prop.scripted && prop.interactive && prop.fadeTime === null && stepFallingProp(prop.fall, before, player, dt)) hit = true;
+        if (!prop.scripted && !prop.completed && prop.interactive && prop.fadeTime === null &&
+            stepFallingProp(prop.fall, before, player, dt)) hit = true;
       }
       return hit;
     },
@@ -306,6 +328,17 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
       const target = nearbyProp(props.values(), propPoint(player.x, player.y));
       if (!target) return null;
       if (blocked(target)) return { type: 'blocked' };
+      if (target.id === 'storage-door') {
+        nightDoor = target;
+        return null;
+      }
+      if (target.replacement) {
+        target.completed = true;
+        if (target.behavior === 'image' && target.popupImage instanceof Blob) {
+          return { type: 'image', image: target.popupImage };
+        }
+        return null;
+      }
       if (target.travel) {
         riding = target;
         active = null;
@@ -337,7 +370,10 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
       return pose;
     },
     update(dt, player, cameraProgress, viewWidth, viewHeight, editing, interactionEnabled = true) {
-      active = interactionEnabled && !editing && !riding && !player.falling ? nearbyProp(props.values(), propPoint(player.x, player.y)) : null;
+      const canInteract = interactionEnabled && !editing && !riding && !player.falling;
+      const point = canInteract || nightDoor ? propPoint(player.x, player.y) : null;
+      if (nightDoor && (editing || player.falling || propDistance(point, nightDoor) > nightExitDistance)) nightDoor = null;
+      active = canInteract ? nearbyProp(props.values(), point) : null;
       const cameraS = cameraProgress * totalLength;
       for (const prop of props.values()) {
         prop.elapsed = Math.min(bounceDuration, prop.elapsed + dt);
@@ -348,6 +384,7 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
         prop.mesh.visible = (editing || (!prop.scripted && !prop.fall?.gone)) && fade < 1 &&
           Math.abs(routeDelta(pose.s, cameraS)) < Math.max(viewWidth, viewHeight) * .75 + 10 + prop.width;
         const uniforms = prop.mesh.material.uniforms;
+        uniforms.art.value = !editing && prop.completed ? prop.replacement : prop.texture;
         uniforms.bounds.value.x = pose.s;
         uniforms.bounds.value.y = pose.h;
         uniforms.orbitTurn.value = pose.turn ?? 0;
@@ -370,9 +407,17 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
       }
       if (existing) throw new Error('An object already has this identifier.');
       const texture = await uploadTexture(definition.blob);
+      const image = homeInteractions.get(definition.id)?.replacement;
+      let replacement;
+      try {
+        if (image) replacement = await loader.loadAsync(new URL(image, manifestURL).href);
+      } catch (error) {
+        texture.dispose();
+        throw error;
+      }
       const height = Number.isFinite(definition.height) && definition.height > 0
         ? definition.height : definition.width * texture.image.height / texture.image.width;
-      return mount({ ...definition, height }, texture);
+      return mount({ ...definition, height }, texture, replacement);
     },
     pick(point) {
       const list = Array.from(props.values());
@@ -387,11 +432,13 @@ export async function createProps(scene, { scriptedIds = [] } = {}) {
       const prop = props.get(id);
       if (!prop) return;
       scene.remove(prop.mesh);
-      if (!prop.asset) prop.mesh.material.uniforms.art.value.dispose();
+      if (!prop.asset) prop.texture.dispose();
+      prop.replacement?.dispose();
       prop.mesh.material.dispose();
       props.delete(id);
       if (selected === id) selected = null;
       if (riding === prop) riding = null;
+      if (nightDoor === prop) nightDoor = null;
     },
     select(id) { selected = id; },
     previewZone(zone) {

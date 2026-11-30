@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from '../vendor/three.module.min.js';
-import { createProps } from './props.js?v=20261127e';
+import { createProps } from './props.js?v=20261130-home';
 import { WORLD, samplePath } from './world.js';
 
-test('scene props support disappearing, picture reveals and legacy bounce', async (t) => {
+function mockPropImages(t) {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => [] }));
   const previousImageBitmap = globalThis.createImageBitmap;
   const previousDocument = globalThis.document;
@@ -21,7 +21,11 @@ test('scene props support disappearing, picture reveals and legacy bounce', asyn
   header.set([137, 80, 78, 71, 13, 10, 26, 10]);
   new DataView(header.buffer).setUint32(16, 4);
   new DataView(header.buffer).setUint32(20, 4);
-  const blob = new Blob([header], { type: 'image/png' });
+  return new Blob([header], { type: 'image/png' });
+}
+
+test('scene props support disappearing, picture reveals and legacy bounce', async (t) => {
+  const blob = mockPropImages(t);
   const scene = new THREE.Scene();
   const props = await createProps(scene);
   const add = (id, s, options) => props.add({ id, s, h: 1, width: 2, blob, ...options });
@@ -153,4 +157,71 @@ test('scene props support disappearing, picture reveals and legacy bounce', asyn
   view(129);
   assert.ok(firstTrap.material.uniforms.bounds.value.y < 8 && secondTrap.material.uniforms.bounds.value.y < 12,
     'all hazards can trigger again after a death');
+});
+
+test('Home uses proximity-scoped night and replaces completed props at their original positions', async t => {
+  const blob = mockPropImages(t);
+  t.mock.method(THREE.TextureLoader.prototype, 'loadAsync', async url => {
+    const texture = new THREE.Texture({ width: 4, height: 4 });
+    texture.name = new URL(url).pathname.split('/').at(-1);
+    return texture;
+  });
+  const scene = new THREE.Scene();
+  const props = await createProps(scene);
+  const door = 'storage-door';
+  const photo = 'daf33741-9ff7-4332-ae74-e45156307a28';
+  const dog = '41f0f81c-7a1c-4026-bb70-ada5c4132d3b';
+  const fragments = ['6f9cea0d-b8dc-4e81-bc42-dd78459e3829', '6a004b9a-51c9-4ad1-b1ee-74f640b0b2fd',
+    '58a1a880-9350-4aa1-99df-2a8b28293f33'];
+  const bell = 'f78a27e7-dd69-4cf1-a9fe-da900632d0ec';
+  const spots = new Map([[door, 20], [photo, 45], [dog, 56], ['key', 5], [bell, 67],
+    ...fragments.map((id, index) => [id, 80 + 9 * index])]);
+  const meshes = new Map();
+  for (const [id, s] of spots) {
+    const behavior = id === door || id === dog ? 'image' : 'disappear';
+    await props.add({ id, s, h: 1, width: 2, behavior, blob, popupImage: blob });
+    meshes.set(id, scene.children.at(-1));
+  }
+  const visit = s => {
+    const path = samplePath(s / WORLD.totalLength);
+    const player = { x: path.x + path.nx, y: path.y + path.ny };
+    props.update(.3, player, path.progress, 40, 28, false);
+    return player;
+  };
+  const use = id => props.interact(visit(spots.get(id)));
+  const art = id => meshes.get(id).material.uniforms.art.value.name;
+
+  assert.equal(use(door).type, 'blocked');
+  assert.equal(props.nightActive, false);
+  assert.equal(use('key').type, 'pickup');
+  assert.equal(use(door), null, 'the door starts night without returning the old popup');
+  assert.equal(props.nightActive, true);
+  visit(24.5);
+  assert.equal(props.nightActive, true, 'keep night in the wider exit area');
+  visit(26);
+  assert.equal(props.nightActive, false);
+  visit(20);
+  assert.equal(props.nightActive, false, 'returning requires interacting again');
+
+  assert.equal(use(photo).type, 'blocked');
+  assert.equal(use(dog).type, 'blocked');
+  for (const id of fragments.slice(0, 2)) assert.equal(use(id).type, 'pickup');
+  assert.equal(use(photo).type, 'blocked', 'the frame needs all three fragments');
+  assert.equal(use(fragments[2]).type, 'pickup');
+  assert.equal(use(photo), null);
+  visit(45);
+  assert.ok(meshes.get(photo).visible);
+  assert.equal(art(photo), 'family-photo-complete.webp');
+  assert.equal(props.activeId, null);
+  assert.equal(use(bell).type, 'pickup');
+  assert.deepEqual(use(dog), { type: 'image', image: blob });
+  visit(56);
+  assert.equal(art(dog), 'dog-with-bell.webp');
+  props.resetHazards();
+  assert.deepEqual(props.completedIds, [photo, dog], 'respawning keeps the finished objects');
+  props.reset();
+  visit(50);
+  assert.deepEqual(props.completedIds, []);
+  assert.equal(art(photo), '');
+  assert.equal(art(dog), '');
 });

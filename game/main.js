@@ -3,11 +3,11 @@ import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgre
 import { createCameraPose, updateCameraPose, frameRouteEnds } from './camera.js?v=20261127d';
 import { setupFullscreen } from './fullscreen.js?v=20261125';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
-import { addArtwork } from './artwork.js?v=20261130';
+import { addArtwork } from './artwork.js?v=20261130-home';
 import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261127b';
-import { createProps, propPoint } from './props.js?v=20261130-school';
+import { createProps, propPoint } from './props.js?v=20261130-home';
 import { createPropEditor } from './prop-editor.js?v=20261130-school-ui';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
@@ -29,6 +29,7 @@ try {
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9bb3a1');
+const homeNight = { value: 0 };
 const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
@@ -79,8 +80,8 @@ let updateArtwork, character, props;
 try {
   const initialWidth = viewHeight * window.innerWidth / window.innerHeight;
   [updateArtwork, character, props] = await Promise.all([
-    addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, viewHeight, endProgress), initialWidth, viewHeight),
-    createCharacter(scene, WORLD.radius), createProps(scene, { scriptedIds: [STUDENT_PROP_ID] }),
+    addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, viewHeight, endProgress), initialWidth, viewHeight, { night: homeNight }),
+    createCharacter(scene, WORLD.radius), createProps(scene, { scriptedIds: [STUDENT_PROP_ID], night: homeNight }),
   ]);
 }
 catch(error) { $('loading').textContent = 'Scene artwork could not load. Please refresh to retry.'; throw error; }
@@ -173,6 +174,7 @@ function restart() {
   resetPlayer(player); clearInput();
   actions.reset();
   props.reset(player);
+  homeNight.value = 0;
   propHud.reset();
   escort.reset();
   Object.assign(cameraPose, createCameraPose(player, viewHeight));
@@ -324,12 +326,13 @@ function frame(now) {
   const pulse = 1 + Math.sin(now * .002) * .12;
   goal.scale.setScalar(pulse); goalCore.scale.setScalar(2 - pulse);
   goal.visible = goalCore.visible = player.lapProgress > .85;
-  updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight);
   student.update(paused ? 0 : delta, framed.progress * WORLD.totalLength, viewWidth, viewHeight, editor.active);
   const canInteract = propsReady && !finished && !popup.active && !schoolDialogue.active;
   const studentPrompt = canInteract && !riding && !editor.active && canTalkToStudent() ? escort.prompt : null;
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
     canInteract && !studentPrompt);
+  homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
+  updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight);
   const prompt = studentPrompt ?? props.prompt;
   if (prompt) {
     const point = worldAt(prompt.s, prompt.h);
@@ -356,6 +359,7 @@ function frame(now) {
     activeProp: props.activeId, blockedProp: prompt?.blocked ?? false, riding: props.ridingId ?? null,
     animatingProp: props.animatingId, collectedProps: props.collectedIds, hazards: props.hazardStates, imagePopup: popup.active,
     schoolStudent: { stage: escort.stage, s: escort.s, direction: escort.direction, dialogue: schoolDialogue.active },
+    homeNight: homeNight.value, homeNightActive: props.nightActive, completedProps: props.completedIds,
   });
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

@@ -26,20 +26,30 @@ test('only nearby artwork is loaded, distant strips are disposed and revisited s
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color();
-  const update = await addArtwork(scene, viewAt(50), 20, 24);
+  const night = {value: 0};
+  const update = await addArtwork(scene, viewAt(50), 20, 24, {night});
   const move = (s, width = 20) => {
     const view = viewAt(s);
     update(view.progress, view, width, 24);
   };
   const visible = () => scene.children.filter(mesh => mesh.visible).map(mesh => mesh.material.uniforms.art?.value.name);
-  assert.deepEqual(requests.map(r => r.name), ['level1-clean.png', 'level1_mask.jpg']);
-  assert.deepEqual(visible(), ['level1-clean.png']);
+  const home = 'level1-pickups-clean.png';
+  assert.deepEqual(requests.map(r => r.name), [home, 'level1_mask.jpg']);
+  assert.deepEqual(visible(), [home]);
+  const background = scene.background.getHex();
+  night.value = 1;
+  move(50);
+  assert.equal(scene.background.getHexString(), '182845');
+  assert.equal(scene.children[0].material.uniforms.nightAmount, night);
+  night.value = 0;
+  move(50);
+  assert.equal(scene.background.getHex(), background);
 
   move(76);
   assert.equal(requests.filter(r => r.name === 'transition-1-2.jpg').length, 1);
   move(76);
   assert.equal(requests.filter(r => r.name === 'transition-1-2.jpg').length, 1, 'reuse the pending preload');
-  assert.deepEqual(visible(), ['level1-clean.png']);
+  assert.deepEqual(visible(), [home]);
 
   const oldMesh = scene.children.find(mesh => mesh.visible);
   const freed = [];
@@ -55,16 +65,16 @@ test('only nearby artwork is loaded, distant strips are disposed and revisited s
 
   move(76);
   await settle();
-  assert.deepEqual(visible(), ['level1-clean.png']);
+  assert.deepEqual(visible(), [home]);
   move(76, 100);
   assert.ok(visible().includes('transition-1-2.jpg'), 'zooming out reveals the prefetched bridge');
   move(76);
-  assert.deepEqual(visible(), ['level1-clean.png']);
+  assert.deepEqual(visible(), [home]);
   assert.equal(requests.filter(r => r.name === 'transition-1-2.jpg').length, 2);
   move(PANELS[1].start);
   await settle();
   assert.ok(visible().includes('transition-1-2.jpg') && visible().includes('level2.png'), 'both sides of the seam render');
   move(0);
   await settle();
-  assert.ok(visible().includes('level1-clean.png') && visible().includes(undefined), 'the closing neutral road wraps to scene 1');
+  assert.ok(visible().includes(home) && visible().includes(undefined), 'the closing neutral road wraps to scene 1');
 });

@@ -214,8 +214,45 @@ function viewportArc({x,y,angle},width,height) {
   return {center:(middle+(left+right)/2)*WORLD.ringRadius,radius:(right-left)/2*WORLD.ringRadius};
 }
 
-export async function addArtwork(scene,initialView,initialWidth,initialHeight) {
+const nightPaint=`
+  uniform float nightAmount, nightTime, nightHome;
+  uniform vec2 nightBand;
+
+  float lightPool(vec2 point,vec2 center,vec2 radius) {
+    vec2 offset=(point-center)/radius;
+    return exp(-2.6*dot(offset,offset));
+  }
+
+  vec3 nightGrade(vec3 day,vec2 uv) {
+    if(nightAmount<.001) return day;
+    float luma=dot(day,vec3(.2126,.7152,.0722));
+    vec3 night=day*vec3(.105,.145,.27)+luma*vec3(.015,.025,.064)+vec3(.004,.008,.023);
+    if(nightHome>.5) {
+      vec2 p=vec2(uv.x,uv.y*nightBand.x+nightBand.y);
+      float lamp=lightPool(p,vec2(.102,.63),vec2(.100,.27));
+      float door=lightPool(p,vec2(.495,.27),vec2(.072,.18))*.64;
+      float clock=lightPool(p,vec2(.806,.46),vec2(.050,.15))*.86;
+      float warmth=max(lamp,max(door,clock));
+      vec3 amber=day*vec3(.72,.36,.20)+vec3(.095,.027,.007);
+      night=mix(night,amber,warmth);
+
+      vec2 grid=p*vec2(31.,10.33);
+      float seed=fract(sin(dot(floor(grid),vec2(42.3,79.7)))*4531.37);
+      vec2 drift=vec2(sin(nightTime*.67+seed*33.),cos(nightTime*.49+seed*27.))*.06;
+      vec2 center=.24+.5*fract(seed*vec2(13.7,29.1))+drift;
+      float distance=length(fract(grid)-center);
+      float pulse=.52+.48*sin(nightTime*1.6+seed*43.);
+      float spark=(1.-smoothstep(.014,.041,distance))+.23*(1.-smoothstep(.03,.15,distance));
+      float outdoors=smoothstep(.50,.63,p.x)*smoothstep(.052,.19,p.y)*
+        (1.-smoothstep(.76,.96,p.y))*(1.-.66*clock);
+      night+=vec3(.59,.68,.16)*spark*outdoors*step(.74,seed)*pulse;
+    }
+    return mix(day,night,nightAmount);
+  }`;
+
+export async function addArtwork(scene,initialView,initialWidth,initialHeight,{night={value:0}}={}) {
   const loader=new THREE.TextureLoader();
+  const nightTime={value:0};
   function meshStrip(start,end,column,uniforms,fragment,renderOrder=0) {
     const vertices=[],uv=[],warp=[],indices=[];
     const columns=Math.ceil((end-start)/.25);
@@ -234,7 +271,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight) {
     geometry.setAttribute('paintWarp',new THREE.Float32BufferAttribute(warp,4));
     geometry.setIndex(indices);
     const material=new THREE.ShaderMaterial({
-      uniforms,
+      uniforms:{nightAmount:night,nightTime,nightHome:{value:0},nightBand:{value:new THREE.Vector2(1,0)},...uniforms},
       vertexShader:`attribute vec4 paintWarp;
         varying vec2 artworkUV;
         varying vec4 artworkWarp;
@@ -242,8 +279,10 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight) {
       fragmentShader:`varying vec2 artworkUV;
         varying vec4 artworkWarp;
         ${fragment}
+        ${nightPaint}
         void main(){
           gl_FragColor=paint(artworkUV);
+          gl_FragColor.rgb=nightGrade(gl_FragColor.rgb,artworkUV);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -275,11 +314,14 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight) {
     // view. Continue its ceiling and foundation outside the painted strip.
     const endpoint=index===0||index===PANELS.length-1;
     const above=endpoint?62:0,below=endpoint?36:0;
+    const sourceBand={value:new THREE.Vector2(1+(above+below)/artHeight,-below/artHeight)};
     return meshStrip(start,end,()=>[(baseline-source.height)*pixelScale-below,baseline*pixelScale+above],{
       art:{value:art},
       mask:{value:mask??art},
       hasMask:{value:Number(Boolean(mask))},
-      sourceBand:{value:new THREE.Vector2(1+(above+below)/artHeight,-below/artHeight)},
+      sourceBand,
+      nightHome:{value:Number(index===0)},
+      nightBand:sourceBand,
       fadeIn:{value:edgeBlends[previous.index][1]/length},
       fadeDelay:{value:panelLead[index]/length},
       fadeOut:{value:edgeBlends[next.index][0]/length},
@@ -383,7 +425,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight) {
   }
 
   const strips=PANELS.map(panel=>{
-    const files=panel.image?[panel.index===0?'home/level1-clean.png?v=20261125':panel.image]:[];
+    const files=panel.image?[panel.index===0?'home/level1-pickups-clean.png':panel.image]:[];
     if(files.length && panel.index<2) files.push('level'+(panel.index+1)+'_mask.jpg');
     return {start:panel.start,end:panel.start+panel.length,files,build:(art,mask)=>buildPanel(panel,art,mask)};
   });
@@ -412,7 +454,9 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight) {
   }
 
   const colors=['#9bb3a1','#83bce9','#302238','#0b2231','#163e53','#51486e'].map(color=>new THREE.Color(color));
+  const nightSky=new THREE.Color('#182845');
   function update(progress,view,width,height,initial=false) {
+    nightTime.value=performance.now()*.001;
     const s=progress*WORLD.totalLength;
     const arc=viewportArc(view,width,height);
     const firstFrame=initial?[]:null;
@@ -450,6 +494,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight) {
       const t=THREE.MathUtils.smoothstep(s,transition.start,transition.end);
       scene.background.lerp(colors[(index+1)%colors.length],t);
     }
+    scene.background.lerp(nightSky,night.value);
     if(initial) return Promise.all(firstFrame);
   }
   await update(initialView.progress,initialView,initialWidth,initialHeight,true);
