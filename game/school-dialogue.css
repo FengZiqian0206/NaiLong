@@ -1,6 +1,6 @@
 @font-face {
   font-family: "NaiLong School Han";
-  src: url('./assets/school/fonts/nailong-school-han.woff2') format("woff2");
+  src: url('./assets/school/fonts/nailong-school-han.woff2?v=20261130-race') format("woff2");
   font-display: swap;
 }
 
@@ -169,4 +169,23 @@
     top: max(36px, calc(env(safe-area-inset-top) + 25px));
     max-height: calc(100dvh - 56px);
   }
+}
+
+.school-race-countdown {
+  position: absolute;
+  z-index: 2;
+  top: max(36px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  margin: 0;
+  border: 3px solid #1d3e73;
+  background: #fff8ed;
+  box-shadow: inset 0 4px #b7e5ed, inset 0 -4px #80abda, 0 4px #0e244348;
+  color: #203f68;
+  font: 34px/1 Workbench, ui-monospace, monospace;
+  pointer-events: none;
 }

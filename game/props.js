@@ -167,9 +167,8 @@ async function uploadTexture(blob) {
   return texture;
 }
 
-export async function createProps(scene, { scriptedIds = [], night = { value: 0 } } = {}) {
+export async function createProps(scene, { isScripted = () => false, night = { value: 0 } } = {}) {
   const props = new Map();
-  const scripted = new Set(scriptedIds);
   const collected = new Set();
   const homeAssets = new Map();
   const geometry = new THREE.PlaneGeometry(1, 1, 16, 1);
@@ -243,7 +242,7 @@ export async function createProps(scene, { scriptedIds = [], night = { value: 0 
     mesh.frustumCulled = false;
     mesh.renderOrder = definition.asset ? .5 : .6;
     const prop = { ...definition, schoolBadge: schoolBadgeFor(definition),
-      scripted: scripted.has(definition.id), interactive: definition.interactive !== false,
+      scripted: isScripted(definition), interactive: definition.interactive !== false,
       behavior: behaviors.has(definition.behavior) ? definition.behavior : 'bounce', requires: [], fallZone: null,
       homeInteraction: homeInteractions.get(definition.id), texture, replacement, completed: false,
       mesh, elapsed: bounceDuration, fadeTime: null };

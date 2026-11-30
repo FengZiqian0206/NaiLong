@@ -9,7 +9,7 @@ import { addArtwork } from './artwork.js?v=20261130-badges';
 import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261127b';
-import { createProps, propPoint } from './props.js?v=20261130-books';
+import { createProps, propPoint } from './props.js?v=20261130-race';
 import { createPropEditor } from './prop-editor.js?v=20261130-paint-controls';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
@@ -17,9 +17,10 @@ import { createPropHud } from './prop-hud.js?v=20261130-badges';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
 import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261130';
-import { createSchoolDialogue } from './school-dialogue.js?v=20261130-school-ui';
+import { createSchoolDialogue } from './school-dialogue.js?v=20261130-race';
 import { createSchoolBadgeBoard } from './school-badges.js?v=20261130-badges';
 import { createSchoolBookChallenge, createSchoolBookArtwork, SCHOOL_BOOK_SCENE } from './school-books.js?v=20261130-books';
+import { createSchoolRace, createSchoolRaceArtwork, isPlacedRaceRunner, SCHOOL_RACE_START } from './school-race.js?v=20261130-race';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world');
@@ -96,7 +97,9 @@ try {
   const initialWidth = viewHeight * window.innerWidth / window.innerHeight;
   [updateArtwork, character, props] = await Promise.all([
     addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, viewHeight, endProgress), initialWidth, viewHeight, { night: homeNight }),
-    createCharacter(scene, WORLD.radius), createProps(scene, { scriptedIds: [STUDENT_PROP_ID], night: homeNight }),
+    createCharacter(scene, WORLD.radius), createProps(scene, {
+      isScripted: prop => prop.id === STUDENT_PROP_ID || isPlacedRaceRunner(prop), night: homeNight,
+    }),
   ]);
 }
 catch(error) { $('loading').textContent = 'Scene artwork could not load. Please refresh to retry.'; throw error; }
@@ -177,13 +180,16 @@ void editor.ready.then(() => { propsReady = true; canvas.dataset.layoutReady = '
 const escort = createSchoolEscort();
 const student = createSchoolStudent(scene, escort);
 const badgeBoard = createSchoolBadgeBoard(scene);
+const schoolRace = createSchoolRace();
+const raceArtwork = createSchoolRaceArtwork(scene, schoolRace);
+const raceCountdown = $('school-race-countdown');
 const schoolDialogue = createSchoolDialogue($('game'), {
   clearInput, focusGame: () => canvas.focus({ preventScroll: true }),
 });
 
 review=createReview({scene,root:$('game'),canvas,player,keys,clearInput,
-  previewRoom, interactive:()=>!editor.active && !finished && !paused, closeEditor(){if(editor.active)editor.toggle();},
-  snapCamera(){started=true;paused=document.hidden;finished=false;actions.cancelJump();accumulator=0;Object.assign(cameraPose,createCameraPose(player,viewHeight));}});
+  previewRoom, interactive:()=>!editor.active && !finished && !paused && !schoolRace.active, closeEditor(){if(editor.active)editor.toggle();},
+  snapCamera(){schoolRace.reset();started=true;paused=document.hidden;finished=false;actions.cancelJump();accumulator=0;Object.assign(cameraPose,createCameraPose(player,viewHeight));}});
 syncCollisionBlocks();
 
 function canTalkToStudent() {
@@ -195,6 +201,27 @@ function badgeBoardPrompt() {
   if (propsReady && !player.falling) {
     return badgeBoard.prompt(player.progress * WORLD.totalLength, Math.hypot(player.x, player.y) - WORLD.ringRadius);
   }
+}
+
+function schoolRacePrompt() {
+  if (propsReady && raceArtwork.ready && !player.falling) {
+    return schoolRace.prompt(player.progress * WORLD.totalLength, Math.hypot(player.x, player.y) - WORLD.ringRadius);
+  }
+}
+
+function beginSchoolRace() {
+  const spot = floorPoint(SCHOOL_RACE_START);
+  const travel = spot.progress - player.progress;
+  clearInput();
+  actions.reset();
+  Object.assign(player, spot, {
+    vx: 0, vy: 0, grounded: true, groundId: null, airJumpUsed: false, falling: false,
+    lapProgress: player.lapProgress + travel - Math.round(travel),
+  });
+  Object.assign(cameraPose, createCameraPose(player, viewHeight));
+  schoolRace.start();
+  accumulator = 0;
+  started = true;
 }
 
 function followRide(position) {
@@ -223,6 +250,7 @@ function restart() {
   escort.reset();
   badgeBoard.reset();
   schoolBooks.reset();
+  schoolRace.reset();
   bookRetryNotice = 0;
   Object.assign(cameraPose, createCameraPose(player, viewHeight));
   accumulator = 0; paused = false; finished = false; started = false; wideView = false;
@@ -240,6 +268,7 @@ window.addEventListener('keydown', (event) => {
   if (review.modal || popup.active || schoolDialogue.active || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.code === 'KeyP' && !event.repeat && !isTyping(event)) {
     event.preventDefault();
+    if (schoolRace.active) return;
     if (props.ridingId) disembark(props.exitRide());
     editor.toggle();
     return;
@@ -254,13 +283,18 @@ window.addEventListener('keydown', (event) => {
   if (!playKeys.includes(event.code)) return;
   started = true;
   if (event.code === 'KeyE') {
-    if (editor.active) return;
+    if (editor.active || schoolRace.active) return;
     keys.add('KeyE');
     if (review.interact()) { actions.interact(); return; }
     if (props.ridingId) { disembark(props.exitRide()); return; }
     if (canTalkToStudent()) {
       actions.interact();
       schoolDialogue.show('intro', escort.accept);
+      return;
+    }
+    if (schoolRacePrompt()) {
+      actions.interact();
+      schoolDialogue.show('raceInvite', beginSchoolRace);
       return;
     }
     if (badgeBoardPrompt()) {
@@ -281,7 +315,7 @@ window.addEventListener('keydown', (event) => {
   }
   else if (event.code === 'Space') {
     if (review.inverted) { review.detach(); return; }
-    if (!props.ridingId && !review.hold) actions.requestJump();
+    if (!props.ridingId && !review.hold && schoolRace.stage !== 'countdown') actions.requestJump();
   }
   else keys.add(event.code);
 });
@@ -328,6 +362,7 @@ function frame(now) {
     const move = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     while (accumulator >= PHYSICS.fixedDt) {
       accumulator -= PHYSICS.fixedDt;
+      if (schoolRace.waitForStart(PHYSICS.fixedDt)) continue;
       if (review.stepRail(move,PHYSICS.fixedDt)) continue;
       const ride = props.stepRide(move, PHYSICS.fixedDt);
       if (ride) {
@@ -335,7 +370,7 @@ function frame(now) {
         else followRide(ride);
         continue;
       }
-      const before = { x: player.x, y: player.y, respawnId: player.respawnId };
+      const before = { x: player.x, y: player.y, progress: player.progress, respawnId: player.respawnId };
       actions.step(review.hold ? 0 : move, PHYSICS.fixedDt);
       if (!editor.active && player.respawnId === before.respawnId) {
         const bookHits = schoolBooks.step(before, player, PHYSICS.fixedDt);
@@ -350,11 +385,18 @@ function frame(now) {
       }
       if (player.respawnId !== before.respawnId) {
         props.resetHazards(player);
+        if (schoolRace.active) schoolRace.reset();
         clearInput(); actions.reset(); accumulator = 0;
         break;
       }
       if (player.won) {
         finished = true; clearInput();
+        break;
+      }
+      const raceResult = schoolRace.step(before.progress * WORLD.totalLength, player.progress * WORLD.totalLength, PHYSICS.fixedDt);
+      if (raceResult) {
+        schoolDialogue.show(raceResult, beginSchoolRace, schoolRace.reset);
+        accumulator = 0;
         break;
       }
       if (!editor.active && escort.step(player.progress * WORLD.totalLength,
@@ -401,6 +443,10 @@ function frame(now) {
   student.update(paused ? 0 : delta, framed.progress * WORLD.totalLength, viewWidth, viewHeight, editor.active);
   badgeBoard.update(paused ? 0 : delta, framed.progress, viewWidth, viewHeight);
   updateBookArtwork(framed.progress * WORLD.totalLength, viewWidth, viewHeight);
+  raceArtwork.update(paused ? 0 : delta, framed.progress * WORLD.totalLength, viewWidth, viewHeight, editor.active);
+  const countdown = schoolRace.countdown;
+  raceCountdown.hidden = !countdown;
+  if (countdown && raceCountdown.textContent !== String(countdown)) raceCountdown.textContent = String(countdown);
   if (!paused) bookRetryNotice = Math.max(0, bookRetryNotice - delta);
   const showBookHits = !editor.active && lightScene === SCHOOL_BOOK_SCENE &&
     schoolBooks.time !== null && schoolBooks.landed < schoolBooks.books.length;
@@ -408,15 +454,16 @@ function frame(now) {
     : showBookHits ? `被砸中 · Book hits ${schoolBooks.hits} / 2` : '';
   bookStatus.hidden = !bookMessage;
   if (bookStatus.textContent !== bookMessage) bookStatus.textContent = bookMessage;
-  review.update(delta,!editor.active && !finished && !popup.active && !schoolDialogue.active,!paused && !document.hidden,camera);
-  const canInteract = !review.hasPrompt && !review.modal && propsReady && !finished && !popup.active && !schoolDialogue.active;
+  review.update(delta,!editor.active && !finished && !popup.active && !schoolDialogue.active && !schoolRace.active,!paused && !document.hidden,camera);
+  const canInteract = !review.hasPrompt && !review.modal && propsReady && !finished && !popup.active && !schoolDialogue.active && !schoolRace.active;
   const studentPrompt = canInteract && !riding && !editor.active && canTalkToStudent() ? escort.prompt : null;
-  const boardPrompt = canInteract && !riding && !editor.active ? badgeBoardPrompt() : null;
+  const racePrompt = canInteract && !riding && !editor.active ? schoolRacePrompt() : null;
+  const boardPrompt = canInteract && !riding && !editor.active && !racePrompt ? badgeBoardPrompt() : null;
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
-    canInteract && !studentPrompt && !boardPrompt);
+    canInteract && !studentPrompt && !racePrompt && !boardPrompt);
   homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
   updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight);
-  const prompt = review.hasPrompt || review.modal ? null : (studentPrompt ?? boardPrompt ?? props.prompt);
+  const prompt = review.hasPrompt || review.modal ? null : (studentPrompt ?? racePrompt ?? boardPrompt ?? props.prompt);
   if (prompt) {
     const point = worldAt(prompt.s, prompt.h);
     promptPoint.set(point.x, point.y, 0).project(camera);
@@ -448,6 +495,7 @@ function frame(now) {
     schoolBadges: { held: badgeBoard.held, lit: badgeBoard.lit, nearBoard: Boolean(boardPrompt) },
     schoolBooks: { time: schoolBooks.time, hits: schoolBooks.hits, landed: schoolBooks.landed, retry: Boolean(bookRetryNotice),
       dropped: schoolBooks.books.filter(book => book.body).length },
+    schoolRace: { stage: schoolRace.stage, s: schoolRace.s, countdown, result: schoolRace.result, prompt: Boolean(racePrompt) },
     homeNight: homeNight.value, homeNightActive: props.nightActive, completedProps: props.completedIds,
   });
   requestAnimationFrame(frame);
