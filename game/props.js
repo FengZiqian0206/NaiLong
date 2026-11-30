@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { WORLD, nearestPath } from './world.js?v=20261123b';
 import { PANELS, worldAt } from './scenes.js?v=20261127e';
-import { createFallingProp, stepFallingProp } from './prop-gravity.js?v=20261127e';
+import { createFallingProp, stepFallingProp } from './prop-gravity.js?v=20261130-books';
 import { createPropMotion, normalizeMotion } from './prop-motion.js?v=20261127e';
 import { schoolBadgeFor } from './school-badges.js?v=20261130-badges';
 

@@ -61,13 +61,21 @@ function landingHeight(body) {
   return highest + body.halfHeight;
 }
 
+function fallingBody(s, h, width, height) {
+  return { s, height: h, halfWidth: width / 2, halfHeight: height / 2,
+    speed: 0, floor: -Infinity, dropped: false, settled: false, gone: false, bounced: false, hit: false };
+}
+
 export function createFallingProp({ s, h, width, height, fallZone }, respawnAt) {
   if (!fallZone || ![s, h, width, height, fallZone.s, fallZone.h, fallZone.width, fallZone.height].every(Number.isFinite) ||
     Math.min(width, height, fallZone.width, fallZone.height) <= 0) return null;
 
-  return { s, height: h, halfWidth: width / 2, halfHeight: height / 2, zone: fallZone,
-    waitingForExit: Boolean(respawnAt && insideZone(routePoint(respawnAt), fallZone)),
-    speed: 0, floor: -Infinity, dropped: false, settled: false, gone: false, bounced: false, hit: false };
+  return { ...fallingBody(s, h, width, height), zone: fallZone,
+    waitingForExit: Boolean(respawnAt && insideZone(routePoint(respawnAt), fallZone)) };
+}
+
+export function createDroppedProp({ s, h, width, height }, platformTop) {
+  return { ...fallingBody(s, h, width, height), dropped: true, floor: platformTop + height / 2 };
 }
 
 export function stepFallingProp(body, playerBefore, playerAfter, dt) {
