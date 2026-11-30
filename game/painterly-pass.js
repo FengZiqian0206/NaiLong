@@ -1,9 +1,19 @@
 import * as THREE from '../vendor/three.module.min.js';
 
+export const paintControls = [
+  { key: 'paintAmount', label: 'Filter strength', min: 0, max: 100 },
+  { key: 'brushSize', label: 'Brush size', min: 35, max: 250 },
+  { key: 'edgeAmount', label: 'Contour definition', min: 0, max: 200 },
+  { key: 'toneAmount', label: 'Color grouping', min: 0, max: 200 },
+  { key: 'grainAmount', label: 'Pigment grain', min: 0, max: 200 },
+];
+const storageKey = 'nailong-paint-settings';
+
 const fragmentShader = `
   uniform sampler2D worldColor;
   uniform vec2 pixelSize;
   uniform float brushScale;
+  uniform float paintAmount, brushSize, edgeAmount, toneAmount, grainAmount;
   varying vec2 sampleUV;
   varying vec2 worldPosition;
 
@@ -30,8 +40,8 @@ const fragmentShader = `
     float grainAngle = .28 + .33 * sin(dot(worldPosition, vec2(.35, .14)));
     vec2 along = vec2(cos(grainAngle), sin(grainAngle));
     vec2 across = vec2(-along.y, along.x);
-    vec2 brushX = along * pixelSize * brushScale * 6.5;
-    vec2 brushY = across * pixelSize * brushScale * 3.6;
+    vec2 brushX = along * pixelSize * brushScale * brushSize * 6.5;
+    vec2 brushY = across * pixelSize * brushScale * brushSize * 3.6;
     vec3 east = sampleColor(brushX), west = sampleColor(-brushX);
     vec3 north = sampleColor(brushY), south = sampleColor(-brushY);
     vec4 sectors = vec4(0.);
@@ -48,8 +58,8 @@ const fragmentShader = `
       max(length((top - bottom) * edgeWeights), 2.2 * length(detail * edgeWeights))));
     float highlight = smoothstep(.69, .96, max(base.r, max(base.g, base.b))) *
       smoothstep(.007, .06, dot(detail, lumaWeights));
-    vec3 paint = mix(base, sectors.rgb / sectors.a, mix(.86, .12, max(contour, highlight)));
-    paint += clamp(detail, -.10, .10) * (.10 + .29 * contour);
+    vec3 paint = mix(base, sectors.rgb / sectors.a, mix(.86, .12, max(min(1., contour * edgeAmount), highlight)));
+    paint += clamp(detail, -.10, .10) * (.10 + .29 * contour) * edgeAmount;
 
     // Softly gather nearby values into larger masses without visible steps
     // in skies or losing the small, bright cores of lamps and particles.
@@ -57,9 +67,10 @@ const fragmentShader = `
     float band = value * 13.;
     float grouped = (floor(band) + smoothstep(.16, .84, fract(band))) / 13.;
     float mids = smoothstep(.06, .22, value) * (1. - smoothstep(.78, 1.03, value));
-    paint += (grouped - value) * mids * mix(.67, .25, contour);
+    paint += (grouped - value) * mids * mix(.67, .25, contour) * toneAmount;
     float pigment = sin(dot(worldPosition, vec2(4.3, 26.))) * sin(dot(worldPosition, vec2(9., -7.)));
-    paint = max(vec3(0.), paint + pigment * .006 * mids * (1. - .7 * contour));
+    paint = max(vec3(0.), paint + pigment * .006 * mids * (1. - .7 * contour) * grainAmount);
+    paint = mix(base, paint, paintAmount);
 
     gl_FragColor = vec4(paint * paint, 1.);
     #include <colorspace_fragment>
@@ -81,6 +92,25 @@ export function createPainterlyPass(renderer) {
     worldRight: { value: new THREE.Vector2() },
     worldUp: { value: new THREE.Vector2() },
   };
+  const values = {};
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(storageKey)); }
+  catch { /* Use defaults when browser storage cannot be read. */ }
+  for (const { key, min, max } of paintControls) {
+    const value = saved?.[key];
+    values[key] = Number.isFinite(value) ? THREE.MathUtils.clamp(value, min, max) : 100;
+    uniforms[key] = { value: values[key] / 100 };
+  }
+  function setValues(changes) {
+    for (const { key, min, max } of paintControls) {
+      const value = changes[key];
+      if (!Number.isFinite(value)) continue;
+      values[key] = THREE.MathUtils.clamp(value, min, max);
+      uniforms[key].value = values[key] / 100;
+    }
+    try { localStorage.setItem(storageKey, JSON.stringify(values)); }
+    catch { /* Settings still apply in this tab. */ }
+  }
   const material = new THREE.ShaderMaterial({
     uniforms, depthTest: false, depthWrite: false, toneMapped: false,
     blending: THREE.NoBlending,
@@ -104,6 +134,11 @@ export function createPainterlyPass(renderer) {
   const screenCamera = new THREE.Camera();
 
   return {
+    controls: paintControls,
+    get enabled() { return values.paintAmount > 0; },
+    getValues: () => ({ ...values }),
+    setValues,
+    reset: () => setValues(Object.fromEntries(paintControls.map(({ key }) => [key, 100]))),
     resize() {
       renderer.getDrawingBufferSize(buffer);
       const width = Math.max(1, buffer.x), height = Math.max(1, buffer.y);
@@ -111,6 +146,10 @@ export function createPainterlyPass(renderer) {
       uniforms.pixelSize.value.set(1 / width, 1 / height);
     },
     render(scene, camera) {
+      if (!values.paintAmount) {
+        renderer.render(scene, camera);
+        return;
+      }
       const c = Math.cos(camera.rotation.z), s = Math.sin(camera.rotation.z);
       const halfWidth = (camera.right - camera.left) / 2, halfHeight = (camera.top - camera.bottom) / 2;
       uniforms.worldOrigin.value.set(camera.position.x, camera.position.y);

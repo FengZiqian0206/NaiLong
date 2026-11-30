@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { createPainterlyPass } from './painterly-pass.js?v=20261130-paint';
+import { createPainterlyPass } from './painterly-pass.js?v=20261130-paint-controls';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds } from './camera.js?v=20261127d';
 import { setupFullscreen } from './fullscreen.js?v=20261125';
@@ -9,7 +9,7 @@ import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261127b';
 import { createProps, propPoint } from './props.js?v=20261130-home';
-import { createPropEditor } from './prop-editor.js?v=20261130-school-ui';
+import { createPropEditor } from './prop-editor.js?v=20261130-paint-controls';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
 import { createPropHud } from './prop-hud.js?v=20261127c';
@@ -107,6 +107,7 @@ const pointerPoint = new THREE.Vector3(), promptPoint = new THREE.Vector3();
 const popup = createPropPopup($('game'), { clearInput });
 const propHud = createPropHud($('game'));
 const editor = createPropEditor({
+  painterly,
   root: $('game'), canvas, clearInput, publishSharedProps, defaultProps: props.defaults,
   previewZone: props.previewZone,
   setCollisionBlocks: setCustomColliders,
@@ -359,7 +360,7 @@ function frame(now) {
     x: player.x, y: player.y, grounded: player.grounded, groundId: player.groundId, jumps: player.jumps, airJumpUsed: player.airJumpUsed,
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
-    elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: Boolean(painterly),
+    elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: painterly?.enabled ?? false,
     falling: player.falling, fallLocked: cameraPose.fallLocked, cameraLift: cameraPose.lift,
     respawns: player.respawnId, respawnScene: player.respawnScene + 1,
     fullscreen: Boolean(document.fullscreenElement),
