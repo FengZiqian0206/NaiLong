@@ -888,5 +888,5 @@ export function createPropEditor({
       listProps();
     });
   setLanguage();
-  return { get active() { return active; }, get locale() { return locale; }, toggle, ready };
+  return { get active() { return active; }, toggle, ready };
 }

@@ -8,14 +8,14 @@ import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261127b';
 import { createProps, propPoint } from './props.js?v=20261130-school';
-import { createPropEditor } from './prop-editor.js?v=20261130-school';
+import { createPropEditor } from './prop-editor.js?v=20261130-school-ui';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
 import { createPropHud } from './prop-hud.js?v=20261127c';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
 import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261130';
-import { createSchoolDialogue } from './school-dialogue.js?v=20261130';
+import { createSchoolDialogue } from './school-dialogue.js?v=20261130-school-ui';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world');
@@ -144,7 +144,7 @@ void editor.ready.then(() => { propsReady = true; });
 const escort = createSchoolEscort();
 const student = createSchoolStudent(scene, escort);
 const schoolDialogue = createSchoolDialogue($('game'), {
-  clearInput, focusGame: () => canvas.focus({ preventScroll: true }), locale: () => editor.locale,
+  clearInput, focusGame: () => canvas.focus({ preventScroll: true }),
 });
 
 function canTalkToStudent() {

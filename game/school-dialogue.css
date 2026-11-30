@@ -1,8 +1,20 @@
+@font-face {
+  font-family: "NaiLong School Han";
+  src: url('./assets/school/fonts/nailong-school-han.woff2') format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Workbench;
+  src: url('./assets/school/fonts/workbench.ttf') format("truetype");
+  font-display: swap;
+}
+
 .school-dialogue {
   position: fixed;
   inset: max(108px, calc(env(safe-area-inset-top) + 86px)) 0 auto;
   margin: 0 auto;
-  width: min(680px, calc(100% - 24px));
+  width: min(720px, calc(100% - 24px));
   max-width: none;
   max-height: calc(100dvh - 128px);
   border: 0 solid transparent;
@@ -18,45 +30,126 @@
 }
 
 .school-dialogue-content {
-  padding: 47px 44px 31px 66px;
-  font-size: clamp(15px, 2.7vw, 18px);
-  line-height: 1.55;
+  padding: 45px 53px 34px 67px;
+  line-height: 1.4;
 }
 
-.school-dialogue h2 {
-  margin: 0 0 3px;
-  font-size: 1.15em;
-  font-weight: 750;
-  color: #1b4b83;
+.school-dialogue [lang="zh-CN"] {
+  font-family: "NaiLong School Han", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: clamp(17px, 2.8vw, 22px);
 }
 
-.school-dialogue p { margin: 0; }
+.school-dialogue [lang="en"] {
+  font-family: Workbench, ui-monospace, monospace;
+  font-size: clamp(15px, 2.2vw, 19px);
+  font-variation-settings: "SCAN" 37;
+}
+
+.school-dialogue-lines p { margin: 0; text-wrap: pretty; }
+.school-dialogue-lines p + p {
+  margin-top: 7px;
+  color: #3a5777;
+}
 
 .school-dialogue-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 13px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: min(100%, 350px);
+  margin-top: 17px;
 }
 
-.school-dialogue button {
-  padding: 7px 12px;
-  border: 1px solid #2a588e;
-  border-radius: 5px;
-  background: #244f84;
-  color: #fffaf0;
+.school-dialogue-button {
+  --step-edge: polygon(
+    0 7px, 3px 7px, 3px 3px, 7px 3px, 7px 0,
+    calc(100% - 7px) 0, calc(100% - 7px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 7px, 100% 7px,
+    100% calc(100% - 7px), calc(100% - 3px) calc(100% - 7px), calc(100% - 3px) calc(100% - 3px),
+    calc(100% - 7px) calc(100% - 3px), calc(100% - 7px) 100%, 7px 100%, 7px calc(100% - 3px),
+    3px calc(100% - 3px), 3px calc(100% - 7px), 0 calc(100% - 7px)
+  );
+  --rim: #1d3e73;
+  --surface: #2b578b;
+  --top-edge: #8acadf;
+  --bottom-edge: #1c447f;
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  min-width: 0;
+  padding: 8px 10px 10px;
+  background: none;
+  color: #fff9eb;
   font: inherit;
-  font-size: .89em;
   cursor: pointer;
 }
 
-.school-dialogue button[data-school-choice=decline] {
-  background: #f5f0e5;
-  color: #1b467b;
+.school-dialogue-button::before,
+.school-dialogue-button::after {
+  content: "";
+  position: absolute;
+  clip-path: var(--step-edge);
 }
 
-.school-dialogue button:hover { filter: brightness(1.12); }
-.school-dialogue button:focus-visible { outline: 2px solid #123c6d; outline-offset: 2px; }
+.school-dialogue-button::before {
+  inset: 0;
+  z-index: -2;
+  background: var(--rim);
+}
+
+.school-dialogue-button::after {
+  inset: 3px;
+  z-index: -1;
+  background: var(--surface);
+  box-shadow: inset 0 3px var(--top-edge), inset 0 -4px var(--bottom-edge);
+}
+
+.school-dialogue-button[data-school-choice="decline"] {
+  --rim: #345a87;
+  --surface: #e4edf1;
+  --top-edge: #fff9e8;
+  --bottom-edge: #a4c0db;
+  color: #203f68;
+}
+
+.school-dialogue-button span[lang] { display: block; }
+.school-dialogue-button [lang="zh-CN"] { font-size: clamp(16px, 2.3vw, 19px); }
+.school-dialogue-button [lang="en"] { font-size: clamp(14px, 1.9vw, 16px); }
+
+.school-dialogue-button:hover { filter: brightness(1.12); }
+.school-dialogue-button:focus-visible { outline: 2px solid #275384; outline-offset: 3px; }
+.school-dialogue-button:active { transform: translateY(1px); }
+
+.school-dialogue-next {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  min-height: 44px;
+  padding: 0;
+  margin: 14px 0 0 auto;
+}
+
+.school-dialogue-arrow {
+  --arrow-shape: polygon(
+    0 33%, 49% 33%, 49% 4%, 64% 4%, 64% 16%, 77% 16%, 77% 28%, 89% 28%, 89% 40%, 100% 40%,
+    100% 60%, 89% 60%, 89% 72%, 77% 72%, 77% 84%, 64% 84%, 64% 96%, 49% 96%, 49% 67%, 0 67%
+  );
+  width: 27px;
+  height: 24px;
+  display: block;
+  position: relative;
+}
+
+.school-dialogue-arrow::before,
+.school-dialogue-arrow::after {
+  content: "";
+  position: absolute;
+  clip-path: var(--arrow-shape);
+}
+
+.school-dialogue-arrow::before { inset: 0; background: #172d53; }
+.school-dialogue-arrow::after {
+  inset: 3px;
+  background: linear-gradient(#fff3bb 28%, #f7d16c 28% 72%, #d78e40 72%);
+}
 
 @media (max-width: 480px) {
   .school-dialogue { top: max(134px, calc(env(safe-area-inset-top) + 116px)); }
@@ -67,7 +160,8 @@
     border-image-width: 41px 34px 22px 46px;
     background-size: calc(100% - 40px) calc(100% - 36px);
   }
-  .school-dialogue-content { padding: 37px 29px 24px 47px; }
+  .school-dialogue-content { padding: 37px 29px 29px 47px; }
+  .school-dialogue-choices { gap: 8px; }
 }
 
 @media (max-height: 500px) {
