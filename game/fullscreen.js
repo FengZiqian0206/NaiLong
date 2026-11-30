@@ -1,9 +1,9 @@
-export function setupFullscreen(root, button, canAutoEnter = () => true) {
+export function setupFullscreen(root, button, canAutoEnter = () => true, reviewMode = false) {
   const doc = root.ownerDocument, win = doc.defaultView;
   const label = button.querySelector('[data-fullscreen-label]');
   const supported = doc.fullscreenEnabled !== false &&
     typeof root.requestFullscreen === 'function' && typeof doc.exitFullscreen === 'function';
-  let autoEntryArmed = true, pending = false, wasFullscreen = !!doc.fullscreenElement, exitedAt = -Infinity;
+  let autoEntryArmed = !reviewMode, pending = false, wasFullscreen = !!doc.fullscreenElement, exitedAt = -Infinity;
 
   function update(hint) {
     const full = !!doc.fullscreenElement;
@@ -44,6 +44,7 @@ export function setupFullscreen(root, button, canAutoEnter = () => true) {
       event.target.closest?.('input, select, textarea, [contenteditable]')) return;
     if (event.code === 'KeyF') { event.preventDefault(); void toggle(); return; }
     if (event.code === 'Escape') {
+      if (reviewMode && !doc.fullscreenElement) return;
       autoEntryArmed = false;
       if (doc.fullscreenElement) { void toggle(); return; }
       // Native Escape may exit fullscreen before its key event reaches the page.
@@ -60,5 +61,5 @@ export function setupFullscreen(root, button, canAutoEnter = () => true) {
   });
   update();
   if (doc.fullscreenElement) autoEntryArmed = false;
-  else if (supported && win.navigator.userActivation?.isActive) void enter();
+  else if (!reviewMode && supported && win.navigator.userActivation?.isActive) void enter();
 }

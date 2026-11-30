@@ -1,0 +1,37 @@
+.circus-choice.school-dialogue {
+  z-index: 70;
+  width: min(740px, calc(100% - 22px));
+  max-height: min(84dvh, 550px);
+  top: max(72px, 12dvh);
+  overflow: auto;
+  background: transparent;
+  border-image: url('./dialogue-frame.webp') 55 42 25 96 fill / 51px 39px 25px 87px stretch;
+  color: #452036;
+}
+.circus-choice .school-dialogue-content { padding: 53px 48px 33px 62px; }
+.circus-choice .school-dialogue-lines p + p { color: #684251; }
+.circus-choice .school-dialogue-choices { width: 100%; align-items: stretch; }
+.circus-choice .school-dialogue-button { --rim: #59304b; --surface: #824157; --top-edge: #c98075; --bottom-edge: #68364e; }
+.circus-choice .school-dialogue-button:first-child { --rim: #84556a; --surface: #eed4bc; --top-edge: #fff0d6; --bottom-edge: #d7b29e; color: #4d3244; }
+.circus-choice::backdrop { background: linear-gradient(#1e12322e, #24112760); }
+.circus-choice button:focus-visible { outline: 2px solid #663345; outline-offset: 2px; }
+.circus-leave {
+  position: fixed; z-index: 80; bottom: max(36px, 8dvh); left: 50%;
+  display: flex; align-items: center; gap: .8rem; transform: translateX(-50%);
+  padding: 9px 18px; border: 1px solid #e3b187b3; border-radius: 3px;
+  background: #301d32e8; box-shadow: 0 3px 15px #1f0e24a6;
+  color: #fff0d0; cursor: pointer; white-space: nowrap;
+}
+.circus-leave [lang='zh-CN'] { font: 16px 'NaiLong School Han','Microsoft YaHei',sans-serif; }
+.circus-leave [lang='en'] { font: 13px Workbench,monospace; color: #f5cbaa; }
+.circus-leave[hidden] { display: none; }
+.circus-leave:focus-visible { outline: 2px solid #f9dc92; outline-offset: 3px; }
+@media (max-width: 530px) {
+  .circus-choice.school-dialogue { top: max(48px, 9dvh); }
+  .circus-choice .school-dialogue-content { padding: 44px 29px 28px 32px; }
+  .circus-choice .school-dialogue-choices { grid-template-columns: 1fr; gap: 6px; margin-top: 12px; }
+}
+@media (max-height: 490px) {
+  .circus-choice.school-dialogue { top: 10px; max-height: calc(100dvh - 20px); }
+  .circus-choice .school-dialogue-content { padding-block: 39px 24px; }
+}

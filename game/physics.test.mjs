@@ -47,8 +47,11 @@ for(let scene=0;scene<6;scene++) {
   const platforms=new Set(COLLIDERS.filter(c=>c.sceneIndex===scene && c.platformIndex>=0).map(c=>c.platformIndex));
   assert.equal(platforms.size,PANELS[scene].source.platforms.length,'every source platform has a real collider');
 }
-assert.equal(PANELS[2].source.platforms.length,1,'scene three has one continuous walkable floor');
-assert.deepEqual(PANELS.slice(0,5).map(panel=>panel.source.platforms.length),[3,1,1,1,1],
+const lake=PANELS[2];
+const waterCentre=worldAt(lake.start+1891*lake.pixelScale);
+assert.ok(nearestSurface(waterCentre.x,waterCentre.y).surfaceDistance>WORLD.radius,
+  'the lake has an open water gap between its landing stages');
+assert.deepEqual(PANELS.slice(0,5).map(panel=>panel.source.platforms.length),[3,1,2,1,1],
   'the first five scenes retain their floor strips');
 function tick(p,move=0,jump=false) {
   stepPlayer(p,{move,jump},dt);

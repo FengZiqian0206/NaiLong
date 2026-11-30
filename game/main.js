@@ -1,8 +1,9 @@
+import {createReview} from './extension/runtime.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { createPainterlyPass } from './painterly-pass.js?v=20261130-brush';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds } from './camera.js?v=20261127d';
-import { setupFullscreen } from './fullscreen.js?v=20261125';
+import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
 import { addArtwork } from './artwork.js?v=20261130-badges';
 import { createCharacter } from './character.js?v=20261127b';
@@ -50,6 +51,15 @@ if (debug) {
       : panel.start + (parameters.has('seam') ? panel.length - 1.2 : parameters.has('middle') ? panel.length / 2 : .8);
     Object.assign(player, floorPoint(s), { lapProgress: (s - SPAWN.s) / WORLD.totalLength });
   }
+}
+// Start the review camera in the requested room before artwork preloading.
+const reviewStart=Number(parameters.get('review'));
+const previewRoom = reviewStart === 3 || reviewStart === 4;
+if (previewRoom) {
+  const panel=PANELS[reviewStart===4?3:2], x=reviewStart===4?104:201;
+  const s=panel.start+x*panel.pixelScale;
+  const point=floorPoint(s);
+  Object.assign(player,point,{lapProgress:(s-SPAWN.s)/WORLD.totalLength,respawnScene:panel.index});
 }
 let viewHeight = Math.max(28, 40 * window.innerHeight / window.innerWidth);
 const cameraPose = createCameraPose(player, viewHeight);
@@ -109,9 +119,12 @@ function clearInput() {
 const pointerPoint = new THREE.Vector3(), promptPoint = new THREE.Vector3();
 const popup = createPropPopup($('game'), { clearInput });
 const propHud = createPropHud($('game'));
+let review = null;
 let authoredBlocks = [], bookPlatforms = [], bookRetryNotice = 0;
 function syncCollisionBlocks() {
-  setCustomColliders([...authoredBlocks, ...bookPlatforms]);
+  const blocks = [...authoredBlocks, ...bookPlatforms];
+  if (review) review.editorBlocks(blocks);
+  else setCustomColliders(blocks);
 }
 const schoolBooks = createSchoolBookChallenge(blocks => {
   bookPlatforms = blocks;
@@ -160,13 +173,18 @@ const editor = createPropEditor({
   },
 });
 let propsReady = false;
-void editor.ready.then(() => { propsReady = true; });
+void editor.ready.then(() => { propsReady = true; canvas.dataset.layoutReady = 'true'; });
 const escort = createSchoolEscort();
 const student = createSchoolStudent(scene, escort);
 const badgeBoard = createSchoolBadgeBoard(scene);
 const schoolDialogue = createSchoolDialogue($('game'), {
   clearInput, focusGame: () => canvas.focus({ preventScroll: true }),
 });
+
+review=createReview({scene,root:$('game'),canvas,player,keys,clearInput,
+  previewRoom, interactive:()=>!editor.active && !finished && !paused, closeEditor(){if(editor.active)editor.toggle();},
+  snapCamera(){started=true;paused=document.hidden;finished=false;actions.cancelJump();accumulator=0;Object.assign(cameraPose,createCameraPose(player,viewHeight));}});
+syncCollisionBlocks();
 
 function canTalkToStudent() {
   return propsReady && student.ready && !player.falling &&
@@ -197,7 +215,7 @@ function disembark(position) {
 }
 
 function restart() {
-  resetPlayer(player); clearInput();
+  review.reset(); resetPlayer(player); clearInput();
   actions.reset();
   props.reset(player);
   homeNight.value = 0;
@@ -219,7 +237,7 @@ window.addEventListener('keydown', (event) => {
 }, { capture: true });
 canvas.addEventListener('pointerdown', () => { void feedback.unlock(); });
 window.addEventListener('keydown', (event) => {
-  if (popup.active || schoolDialogue.active || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (review.modal || popup.active || schoolDialogue.active || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.code === 'KeyP' && !event.repeat && !isTyping(event)) {
     event.preventDefault();
     if (props.ridingId) disembark(props.exitRide());
@@ -237,6 +255,8 @@ window.addEventListener('keydown', (event) => {
   started = true;
   if (event.code === 'KeyE') {
     if (editor.active) return;
+    keys.add('KeyE');
+    if (review.interact()) { actions.interact(); return; }
     if (props.ridingId) { disembark(props.exitRide()); return; }
     if (canTalkToStudent()) {
       actions.interact();
@@ -260,7 +280,8 @@ window.addEventListener('keydown', (event) => {
     if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) propHud.collect(interaction);
   }
   else if (event.code === 'Space') {
-    if (!props.ridingId) actions.requestJump();
+    if (review.inverted) { review.detach(); return; }
+    if (!props.ridingId && !review.hold) actions.requestJump();
   }
   else keys.add(event.code);
 });
@@ -288,7 +309,7 @@ document.addEventListener('fullscreenchange', () => {
 });
 resize();
 $('loading').hidden = true;
-setupFullscreen($('game'), $('fullscreen'), () => !editor.active && !popup.active && !schoolDialogue.active);
+setupFullscreen($('game'), $('fullscreen'), () => !editor.active && !popup.active && !schoolDialogue.active && !review.modal, previewRoom);
 
 function frame(now) {
   const delta = Math.min((now - last) / 1000, .05); last = now;
@@ -300,11 +321,14 @@ function frame(now) {
   const glowStrength = THREE.MathUtils.lerp(glowIntensity[lightScene], glowIntensity[nextLight], blend);
   glowColor.copy(glowPalette[lightScene]).lerp(glowPalette[nextLight], blend);
   feedback.setGlowColor(glowColor);
-  if (propsReady && !paused && !finished && !popup.active && !schoolDialogue.active && started) {
+  // Shared sprites belong to earlier rooms and may still be decoding in the editor.
+  const canStep = propsReady || lightScene === 2 || lightScene === 3;
+  if (canStep && !paused && !finished && !popup.active && !schoolDialogue.active && !review.modal && started) {
     accumulator += delta;
     const move = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     while (accumulator >= PHYSICS.fixedDt) {
       accumulator -= PHYSICS.fixedDt;
+      if (review.stepRail(move,PHYSICS.fixedDt)) continue;
       const ride = props.stepRide(move, PHYSICS.fixedDt);
       if (ride) {
         if (ride.finished) disembark(ride);
@@ -312,7 +336,7 @@ function frame(now) {
         continue;
       }
       const before = { x: player.x, y: player.y, respawnId: player.respawnId };
-      actions.step(move, PHYSICS.fixedDt);
+      actions.step(review.hold ? 0 : move, PHYSICS.fixedDt);
       if (!editor.active && player.respawnId === before.respawnId) {
         const bookHits = schoolBooks.step(before, player, PHYSICS.fixedDt);
         if (bookHits) feedback.emit('land', player, .86);
@@ -357,7 +381,7 @@ function frame(now) {
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   hero.position.set(player.x, player.y, 0);
-  hero.rotation.z = Math.atan2(player.ny, player.nx) - Math.PI / 2;
+  hero.rotation.z = Math.atan2(player.ny, player.nx) - Math.PI / 2 + review.roll;
   hero.visible = !riding;
   if (!paused) {
     const tangentSpeed = player.vx * player.ny - player.vy * player.nx;
@@ -384,14 +408,15 @@ function frame(now) {
     : showBookHits ? `被砸中 · Book hits ${schoolBooks.hits} / 2` : '';
   bookStatus.hidden = !bookMessage;
   if (bookStatus.textContent !== bookMessage) bookStatus.textContent = bookMessage;
-  const canInteract = propsReady && !finished && !popup.active && !schoolDialogue.active;
+  review.update(delta,!editor.active && !finished && !popup.active && !schoolDialogue.active,!paused && !document.hidden,camera);
+  const canInteract = !review.hasPrompt && !review.modal && propsReady && !finished && !popup.active && !schoolDialogue.active;
   const studentPrompt = canInteract && !riding && !editor.active && canTalkToStudent() ? escort.prompt : null;
   const boardPrompt = canInteract && !riding && !editor.active ? badgeBoardPrompt() : null;
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
     canInteract && !studentPrompt && !boardPrompt);
   homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
   updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight);
-  const prompt = studentPrompt ?? boardPrompt ?? props.prompt;
+  const prompt = review.hasPrompt || review.modal ? null : (studentPrompt ?? boardPrompt ?? props.prompt);
   if (prompt) {
     const point = worldAt(prompt.s, prompt.h);
     promptPoint.set(point.x, point.y, 0).project(camera);
@@ -407,7 +432,7 @@ function frame(now) {
   if (painterly) painterly.render(scene, camera);
   else renderer.render(scene, camera);
   if (debug) canvas.dataset.diagnostics = JSON.stringify({
-    x: player.x, y: player.y, grounded: player.grounded, groundId: player.groundId, jumps: player.jumps, airJumpUsed: player.airJumpUsed,
+    review: review.diagnostics(), x: player.x, y: player.y, grounded: player.grounded, groundId: player.groundId, jumps: player.jumps, airJumpUsed: player.airJumpUsed,
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
     elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: painterly?.enabled ?? false,
