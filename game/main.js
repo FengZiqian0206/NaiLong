@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { createPainterlyPass } from './painterly-pass.js?v=20261130-paint-controls';
+import { createPainterlyPass } from './painterly-pass.js?v=20261130-sharp';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds } from './camera.js?v=20261127d';
 import { setupFullscreen } from './fullscreen.js?v=20261125';
@@ -35,7 +35,7 @@ const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
 const debug = parameters.has('debug');
-const painterly = debug && parameters.get('paint') === 'off' ? null : createPainterlyPass(renderer);
+const painterly = debug && parameters.get('paint') === 'off' ? null : createPainterlyPass(renderer, resize);
 const routeEnd = PANELS.at(-1).start + PANELS.at(-1).length;
 const endProgress = routeEnd / WORLD.totalLength;
 const player = createPlayer({ bounded: true });
@@ -243,11 +243,11 @@ document.addEventListener('visibilitychange', () => {
 canvas.addEventListener('pointerdown', () => canvas.focus({ preventScroll: true }));
 function resize() {
   const width = window.innerWidth, height = window.innerHeight;
-  const pixelBudget = Math.sqrt(3_000_000 / (width * height));
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2, pixelBudget);
+  const nativeRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelRatio = painterly?.enabled ? Math.min(nativeRatio, Math.sqrt(3_000_000 / (width * height))) : nativeRatio;
   if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height);
-  painterly?.resize();
+  if (painterly?.enabled) painterly.resize();
 }
 window.addEventListener('resize', resize);
 document.addEventListener('fullscreenchange', () => {

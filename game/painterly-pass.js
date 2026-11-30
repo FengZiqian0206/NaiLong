@@ -8,6 +8,7 @@ export const paintControls = [
   { key: 'grainAmount', label: 'Pigment grain', min: 0, max: 200 },
 ];
 const storageKey = 'nailong-paint-settings';
+const defaults = Object.fromEntries(paintControls.map(({ key }) => [key, key === 'paintAmount' ? 0 : 100]));
 
 const fragmentShader = `
   uniform sampler2D worldColor;
@@ -76,7 +77,7 @@ const fragmentShader = `
     #include <colorspace_fragment>
   }`;
 
-export function createPainterlyPass(renderer) {
+export function createPainterlyPass(renderer, onEnabledChange) {
   const supportsHalfFloat = renderer.extensions.has('EXT_color_buffer_float') ||
     renderer.extensions.has('EXT_color_buffer_half_float');
   const target = new THREE.WebGLRenderTarget(1, 1, {
@@ -98,10 +99,11 @@ export function createPainterlyPass(renderer) {
   catch { /* Use defaults when browser storage cannot be read. */ }
   for (const { key, min, max } of paintControls) {
     const value = saved?.[key];
-    values[key] = Number.isFinite(value) ? THREE.MathUtils.clamp(value, min, max) : 100;
+    values[key] = Number.isFinite(value) ? THREE.MathUtils.clamp(value, min, max) : defaults[key];
     uniforms[key] = { value: values[key] / 100 };
   }
   function setValues(changes) {
+    const wasEnabled = values.paintAmount > 0;
     for (const { key, min, max } of paintControls) {
       const value = changes[key];
       if (!Number.isFinite(value)) continue;
@@ -110,6 +112,11 @@ export function createPainterlyPass(renderer) {
     }
     try { localStorage.setItem(storageKey, JSON.stringify(values)); }
     catch { /* Settings still apply in this tab. */ }
+    const enabled = values.paintAmount > 0;
+    if (enabled !== wasEnabled) {
+      if (!enabled) target.setSize(1, 1);
+      onEnabledChange?.();
+    }
   }
   const material = new THREE.ShaderMaterial({
     uniforms, depthTest: false, depthWrite: false, toneMapped: false,
@@ -138,7 +145,7 @@ export function createPainterlyPass(renderer) {
     get enabled() { return values.paintAmount > 0; },
     getValues: () => ({ ...values }),
     setValues,
-    reset: () => setValues(Object.fromEntries(paintControls.map(({ key }) => [key, 100]))),
+    reset: () => setValues(defaults),
     resize() {
       renderer.getDrawingBufferSize(buffer);
       const width = Math.max(1, buffer.x), height = Math.max(1, buffer.y);
