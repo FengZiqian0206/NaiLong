@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from '../vendor/three.module.min.js';
+import { addArtwork } from './artwork.js';
+import { PANELS, worldAt } from './scenes.js';
+import { WORLD } from './world.js';
+
+const viewAt = s => ({ ...worldAt(s, 8), angle: -s / WORLD.ringRadius });
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('only nearby artwork is loaded, distant strips are disposed and revisited strips are rebuilt', async t => {
+  const requests = [];
+  let finishBridge;
+  t.mock.method(THREE.TextureLoader.prototype, 'loadAsync', async url => {
+    const name = new URL(url).pathname.split('/').at(-1);
+    const texture = new THREE.Texture({ width: 2172, height: 886 });
+    texture.name = name;
+    const entry = { name, disposed: false };
+    requests.push(entry);
+    texture.addEventListener('dispose', () => { entry.disposed = true; });
+    if (name === 'transition-1-2.jpg' && !finishBridge) {
+      await new Promise(resolve => { finishBridge = resolve; });
+    }
+    return texture;
+  });
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color();
+  const update = await addArtwork(scene, viewAt(50), 20, 24);
+  const move = (s, width = 20) => {
+    const view = viewAt(s);
+    update(view.progress, view, width, 24);
+  };
+  const visible = () => scene.children.filter(mesh => mesh.visible).map(mesh => mesh.material.uniforms.art?.value.name);
+  assert.deepEqual(requests.map(r => r.name), ['level1-clean.png', 'level1_mask.jpg']);
+  assert.deepEqual(visible(), ['level1-clean.png']);
+
+  move(76);
+  assert.equal(requests.filter(r => r.name === 'transition-1-2.jpg').length, 1);
+  move(76);
+  assert.equal(requests.filter(r => r.name === 'transition-1-2.jpg').length, 1, 'reuse the pending preload');
+  assert.deepEqual(visible(), ['level1-clean.png']);
+
+  const oldMesh = scene.children.find(mesh => mesh.visible);
+  const freed = [];
+  oldMesh.geometry.addEventListener('dispose', () => freed.push('geometry'));
+  oldMesh.material.addEventListener('dispose', () => freed.push('material'));
+  move(PANELS[3].start + 50);
+  finishBridge();
+  await settle();
+  assert.deepEqual(visible(), ['level4.png']);
+  assert.deepEqual(freed, ['geometry', 'material']);
+  assert.ok(requests.filter(r => r.name !== 'level4.png').every(r => r.disposed), 'including the late bridge texture');
+  assert.equal(scene.children.length, 1);
+
+  move(76);
+  await settle();
+  assert.deepEqual(visible(), ['level1-clean.png']);
+  move(76, 100);
+  assert.ok(visible().includes('transition-1-2.jpg'), 'zooming out reveals the prefetched bridge');
+  move(76);
+  assert.deepEqual(visible(), ['level1-clean.png']);
+  assert.equal(requests.filter(r => r.name === 'transition-1-2.jpg').length, 2);
+  move(PANELS[1].start);
+  await settle();
+  assert.ok(visible().includes('transition-1-2.jpg') && visible().includes('level2.png'), 'both sides of the seam render');
+  move(0);
+  await settle();
+  assert.ok(visible().includes('level1-clean.png') && visible().includes(undefined), 'the closing neutral road wraps to scene 1');
+});

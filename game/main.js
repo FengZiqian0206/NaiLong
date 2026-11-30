@@ -3,14 +3,14 @@ import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgre
 import { createCameraPose, updateCameraPose, frameRouteEnds } from './camera.js?v=20261127d';
 import { setupFullscreen } from './fullscreen.js?v=20261125';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
-import { addArtwork } from './artwork.js?v=20261127e';
+import { addArtwork } from './artwork.js?v=20261130';
 import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261127b';
 import { createProps, propPoint } from './props.js?v=20261127e';
-import { createPropEditor } from './prop-editor.js?v=20261127e';
+import { createPropEditor } from './prop-editor.js?v=20261130';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
-import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261127e';
+import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
 import { createPropHud } from './prop-hud.js?v=20261127c';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
@@ -75,8 +75,10 @@ arrow.add(new THREE.LineSegments(arrowGeometry, new THREE.LineBasicMaterial({ co
 scene.add(arrow);
 let updateArtwork, character, props;
 try {
+  const initialWidth = viewHeight * window.innerWidth / window.innerHeight;
   [updateArtwork, character, props] = await Promise.all([
-    addArtwork(scene), createCharacter(scene, WORLD.radius), createProps(scene),
+    addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, viewHeight, endProgress), initialWidth, viewHeight),
+    createCharacter(scene, WORLD.radius), createProps(scene),
   ]);
 }
 catch(error) { $('loading').textContent = 'Scene artwork could not load. Please refresh to retry.'; throw error; }
@@ -123,8 +125,16 @@ const editor = createPropEditor({
   async restoreProps(definitions) {
     const ids = new Set(definitions.map(prop => prop.id));
     for (const prop of props.defaults) if (!ids.has(prop.id)) props.remove(prop.id);
-    const results = await Promise.allSettled(definitions.map(props.add));
-    return results.filter(result => result.status === 'fulfilled').map(result => result.value);
+    // Each decode can allocate a full-resolution bitmap before downsampling.
+    const restored = [];
+    for (let start = 0; start < definitions.length; start += 2) {
+      const pair = definitions.slice(start, start + 2);
+      const results = await Promise.allSettled(pair.map(props.add));
+      for (const result of results) {
+        if (result.status === 'fulfilled') restored.push(result.value);
+      }
+    }
+    return restored;
   },
 });
 let propsReady = false;
@@ -290,7 +300,7 @@ function frame(now) {
   const pulse = 1 + Math.sin(now * .002) * .12;
   goal.scale.setScalar(pulse); goalCore.scale.setScalar(2 - pulse);
   goal.visible = goalCore.visible = player.lapProgress > .85;
-  updateArtwork(cameraPose.progress, viewWidth, viewHeight, framed.progress);
+  updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight);
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
     propsReady && !finished && !popup.active);
   const prompt = props.prompt;

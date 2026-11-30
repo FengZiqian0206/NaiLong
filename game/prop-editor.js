@@ -1,3 +1,4 @@
+import { MAX_SHARED_IMAGE_BYTES } from './shared-props.js?v=20261130';
 import { WORLD } from './world.js?v=20261123b';
 import { createColliderEditor } from './collider-editor.js?v=20261127';
 import { createMovementEditor } from './movement-editor.js?v=20261127e';
@@ -32,7 +33,7 @@ const chinese = {
   'Add PNG': '添加 PNG',
   'Save locally': '保存草稿',
   'Save globally': '全局保存',
-  'The layout and its images will be visible to everyone who opens the game.': '布局和图片会对所有打开游戏的玩家可见。',
+  'Everyone can see the published layout. Images can be up to 100 MB each and 200 MB in total.': '发布后所有玩家都能看到这个布局。每张图片最多 100 MB，物品和弹窗图片合计最多 200 MB。',
   'GitHub access token': 'GitHub 访问令牌',
   'Create a fine-grained token for NaiLong with Contents read and write.': '为 NaiLong 创建具备 Contents 读写权限的细粒度令牌。',
   'Publish layout': '发布布局',
@@ -121,8 +122,8 @@ const chinese = {
   'Choose a valid PNG image.': '请选择有效的 PNG 图片。',
   'Use a PNG under 24 megapixels.': '请选择低于 2400 万像素的 PNG。',
   'This PNG is transparent throughout.': '这张 PNG 完全透明。',
-  'Each published image must be 6 MB or smaller.': '每张发布图片最多 6 MB。',
-  'The images in a shared layout must total 11 MB or less.': '共享布局中的图片总计不可超过 11 MB。',
+  'Each published image must be 100 MB or smaller.': '每张发布图片最多 100 MB。',
+  'The images in a shared layout must total 200 MB or less.': '共享布局中的图片总计不可超过 200 MB。',
   'A shared layout can contain up to 128 objects.': '共享布局最多可包含 128 件物品。',
   'The shared layout is too large.': '共享布局过大。',
   'The layout contains an unsupported image.': '布局里含有不支持的图片格式。',
@@ -188,7 +189,7 @@ export function createPropEditor({
       <input type="file" name="sprite" accept="image/png,.png" hidden>
     </div>
     <form class="prop-editor-publish" hidden>
-      <p data-text="The layout and its images will be visible to everyone who opens the game.">The layout and its images will be visible to everyone who opens the game.</p>
+      <p data-text="Everyone can see the published layout. Images can be up to 100 MB each and 200 MB in total.">Everyone can see the published layout. Images can be up to 100 MB each and 200 MB in total.</p>
       <label><span data-text="GitHub access token">GitHub access token</span>
         <input type="password" required autocomplete="off" spellcheck="false" autocapitalize="none">
       </label>
@@ -642,6 +643,10 @@ export function createPropEditor({
     const file = fileInput.files[0];
     fileInput.value = '';
     if (!file || !active) return;
+    if (file.size > MAX_SHARED_IMAGE_BYTES) {
+      setHint('Each published image must be 100 MB or smaller.');
+      return;
+    }
     movementTool.cancel();
     drawingZone = false;
     stopDrag();
@@ -744,6 +749,10 @@ export function createPropEditor({
     popupInput.value = '';
     popupTarget = null;
     if (!file || !definitions.has(id)) return;
+    if (file.size > MAX_SHARED_IMAGE_BYTES) {
+      setHint('Each published image must be 100 MB or smaller.');
+      return;
+    }
     preparingPopup = true;
     syncControls();
     setHint();
