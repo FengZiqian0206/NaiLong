@@ -4,7 +4,7 @@ export function createFamilyPhoto(root, { clearInput, focusGame }) {
   const doc = root.ownerDocument;
   const stylesheet = doc.createElement('link');
   stylesheet.rel = 'stylesheet';
-  stylesheet.href = new URL('./family-photo.css?v=20261201-buttons', import.meta.url).href;
+  stylesheet.href = new URL('./family-photo.css?v=20261201-note', import.meta.url).href;
   doc.head.append(stylesheet);
 
   const dialog = doc.createElement('dialog');
@@ -16,10 +16,9 @@ export function createFamilyPhoto(root, { clearInput, focusGame }) {
         <div class="family-photo-front">
           <img alt="三个小精灵的全家福 / A family portrait of three spirits" width="1090" height="747" draggable="false">
         </div>
-        <blockquote class="family-photo-note" lang="zh-Hans" aria-hidden="true">
-          <p>那天停了电，蛋糕也没来得及放进冰箱。</p>
-          <p>可你一直说，这是最好的一次生日。</p>
-          <p>原来，只要大家都在，就是值得留下的日子。</p>
+        <blockquote class="family-photo-note" aria-hidden="true">
+          <p lang="zh-Hans">拍照前说好，<wbr>三个都要看镜头。<wbr>刚数到三，<wbr>小家伙就往前一凑，<wbr>把脸挤到了正中间。<wbr>我们一看照片，<wbr>都说就留这张！</p>
+          <p lang="en">We all agreed to look at the camera. On three, our little one leaned in and stole the show. The moment we saw the photo, we knew it was a keeper!</p>
         </blockquote>
       </div>
     </div>
