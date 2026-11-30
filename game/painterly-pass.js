@@ -15,6 +15,7 @@ const fragmentShader = `
   uniform vec2 pixelSize;
   uniform float brushScale;
   uniform float paintAmount, brushSize, edgeAmount, toneAmount, grainAmount;
+  uniform vec2 worldRight, worldUp;
   varying vec2 sampleUV;
   varying vec2 worldPosition;
 
@@ -32,6 +33,60 @@ const fragmentShader = `
     float spread = .0024 + dot(variance, edgeWeights);
     float weight = .00001 / (spread * spread);
     total += vec4(mean * weight, weight);
+  }
+
+  float brushHash(vec2 cell) {
+    vec3 p = fract(vec3(cell.xyx) * vec3(.1031, .1030, .0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  struct Stroke {
+    vec2 sampleOffset;
+    float coverage;
+    float tooth;
+    float pigmentLoad;
+  };
+
+  Stroke stroke(vec2 direction, vec2 size, vec2 phase) {
+    vec2 normal = vec2(-direction.y, direction.x);
+    vec2 p = vec2(dot(worldPosition, direction), dot(worldPosition, normal)) / size + phase;
+    float row = floor(p.y);
+    p.x += brushHash(vec2(row, phase.y)) * 3.;
+    vec2 cell = floor(p), within = fract(p);
+    float seed = brushHash(cell + phase);
+    float t = within.x;
+    float bend = (seed - .5) * .45 * sin(t * 3.14159);
+    float y = within.y - mix(.36, .61, seed) - bend;
+    float head = smoothstep(.015, mix(.12, .27, seed), t);
+    float tail = 1. - smoothstep(mix(.55, .79, seed), .985, t);
+    float width = mix(.20, .39, seed) * head * tail;
+    float irregular = .035 * sin(t * 19. + seed * 19.) + .019 * sin(t * 41. - seed * 7.);
+    float feather = clamp(fwidth(y) * .65, .018, .16);
+    float body = head * tail * (1. - smoothstep(width - feather, width + feather, abs(y) + irregular));
+    float strands = brushHash(vec2(cell.x + cell.y * .17, floor((y + .6) * 14.)));
+    float tip = smoothstep(.53, .93, t);
+    float side = smoothstep(.46, .92, abs(y) / max(.05, width));
+    float bristle = smoothstep(.36, .9, strands) * max(tip, side * .72);
+    bristle *= 1. - smoothstep(.05, .16, feather);
+    // Each mark carries the pigment sampled from its body, including a little
+    // overlap at the shoulders where the paint meets the next stroke.
+    vec2 anchor = direction * ((mix(.34, .62, seed) - t) * size.x) - normal * (y * size.y);
+    vec2 offset = .5 * vec2(dot(anchor, worldRight) / dot(worldRight, worldRight),
+      dot(anchor, worldUp) / dot(worldUp, worldUp));
+    return Stroke(offset, body * mix(.76, 1., seed), bristle, mix(-.042, .059, seed));
+  }
+
+  vec3 layPaint(vec3 paint, vec3 original, Stroke mark, float strength) {
+    vec3 pigment = sampleColor(mark.sampleOffset);
+    float difference = length((pigment - original) * edgeWeights);
+    float agreement = 1. - smoothstep(.07, .30, difference);
+    float coverage = mark.coverage * strength * agreement;
+    float dry = mark.tooth * min(grainAmount, 2.);
+    float value = dot(pigment, lumaWeights);
+    float readablePaint = smoothstep(.06, .29, value) * (1. - smoothstep(.85, 1.00, value));
+    pigment += (mark.pigmentLoad + dry * .061) * readablePaint;
+    return mix(paint, pigment, coverage * (1. - min(.72, .47 * dry)));
   }
 
   void main() {
@@ -61,6 +116,12 @@ const fragmentShader = `
       smoothstep(.007, .06, dot(detail, lumaWeights));
     vec3 paint = mix(base, sectors.rgb / sectors.a, mix(.86, .12, max(min(1., contour * edgeAmount), highlight)));
     paint += clamp(detail, -.10, .10) * (.10 + .29 * contour) * edgeAmount;
+    float protect = max(clamp(contour * max(.55, edgeAmount), 0., 1.), highlight);
+    float scale = max(.45, brushSize);
+    Stroke broad = stroke(vec2(.74, .6726), vec2(2.05, .56) * scale, vec2(3.25, 8.07));
+    Stroke broken = stroke(vec2(.91, -.4146), vec2(1.05, .32) * scale, vec2(8.37, 1.52));
+    paint = layPaint(paint, base, broad, .82 * (1. - protect));
+    paint = layPaint(paint, base, broken, .48 * (1. - protect));
 
     // Softly gather nearby values into larger masses without visible steps
     // in skies or losing the small, bright cores of lamps and particles.
@@ -69,15 +130,13 @@ const fragmentShader = `
     float grouped = (floor(band) + smoothstep(.16, .84, fract(band))) / 13.;
     float mids = smoothstep(.06, .22, value) * (1. - smoothstep(.78, 1.03, value));
     paint += (grouped - value) * mids * mix(.67, .25, contour) * toneAmount;
-    float pigment = sin(dot(worldPosition, vec2(4.3, 26.))) * sin(dot(worldPosition, vec2(9., -7.)));
-    paint = max(vec3(0.), paint + pigment * .006 * mids * (1. - .7 * contour) * grainAmount);
-    paint = mix(base, paint, paintAmount);
+    paint = max(vec3(0.), mix(base, paint, paintAmount));
 
     gl_FragColor = vec4(paint * paint, 1.);
     #include <colorspace_fragment>
   }`;
 
-export function createPainterlyPass(renderer, onEnabledChange) {
+export function createPainterlyPass(renderer, onEnabledChange, preview = false) {
   const supportsHalfFloat = renderer.extensions.has('EXT_color_buffer_float') ||
     renderer.extensions.has('EXT_color_buffer_half_float');
   const target = new THREE.WebGLRenderTarget(1, 1, {
@@ -98,7 +157,7 @@ export function createPainterlyPass(renderer, onEnabledChange) {
   try { saved = JSON.parse(localStorage.getItem(storageKey)); }
   catch { /* Use defaults when browser storage cannot be read. */ }
   for (const { key, min, max } of paintControls) {
-    const value = saved?.[key];
+    const value = preview && key === 'paintAmount' ? 100 : saved?.[key];
     values[key] = Number.isFinite(value) ? THREE.MathUtils.clamp(value, min, max) : defaults[key];
     uniforms[key] = { value: values[key] / 100 };
   }

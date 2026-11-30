@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { createPainterlyPass } from './painterly-pass.js?v=20261130-sharp';
+import { createPainterlyPass } from './painterly-pass.js?v=20261130-brush';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds } from './camera.js?v=20261127d';
 import { setupFullscreen } from './fullscreen.js?v=20261125';
@@ -36,7 +36,8 @@ const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
 const debug = parameters.has('debug');
-const painterly = debug && parameters.get('paint') === 'off' ? null : createPainterlyPass(renderer, resize);
+const painterly = debug && parameters.get('paint') === 'off' ? null
+  : createPainterlyPass(renderer, resize, parameters.get('paint') === 'on');
 const routeEnd = PANELS.at(-1).start + PANELS.at(-1).length;
 const endProgress = routeEnd / WORLD.totalLength;
 const player = createPlayer({ bounded: true });
