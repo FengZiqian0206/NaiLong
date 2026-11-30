@@ -28,6 +28,7 @@ const homeInteractions = new Map([
   ['storage-door', { requires: ['key'] }],
   ['daf33741-9ff7-4332-ae74-e45156307a28', {
     replacement: 'family-photo-complete.webp',
+    viewer: 'family-photo',
     requires: ['6f9cea0d-b8dc-4e81-bc42-dd78459e3829', '6a004b9a-51c9-4ad1-b1ee-74f640b0b2fd', '58a1a880-9350-4aa1-99df-2a8b28293f33'],
   }],
   ['41f0f81c-7a1c-4026-bb70-ada5c4132d3b', {
@@ -56,7 +57,8 @@ function propDistance(point, prop, pose = runtimePose(prop)) {
 function nearbyProp(props, point) {
   let nearest = null, best = Infinity;
   for (const prop of props) {
-    if (prop.scripted || prop.completed || !prop.interactive || prop.fadeTime !== null || prop.fall?.gone) continue;
+    if (prop.scripted || (prop.completed && !prop.homeInteraction?.viewer) ||
+        !prop.interactive || prop.fadeTime !== null || prop.fall?.gone) continue;
     const pose = runtimePose(prop);
     const distance = propDistance(point, prop, pose);
     if (distance > reach) continue;
@@ -341,6 +343,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       }
       if (target.replacement) {
         target.completed = true;
+        if (target.homeInteraction.viewer) return { type: target.homeInteraction.viewer };
         if (target.behavior === 'image' && target.popupImage instanceof Blob) {
           return { type: 'image', image: target.popupImage };
         }

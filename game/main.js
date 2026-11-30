@@ -9,9 +9,10 @@ import { addArtwork } from './artwork.js?v=20261130-badges';
 import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261127b';
-import { createProps, propPoint } from './props.js?v=20261130-race';
+import { createProps, propPoint } from './props.js?v=20261201-photo';
 import { createPropEditor } from './prop-editor.js?v=20261130-paint-controls';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
+import { createFamilyPhoto } from './family-photo.js?v=20261201';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
 import { createPropHud } from './prop-hud.js?v=20261130-badges';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
@@ -121,6 +122,8 @@ function clearInput() {
 }
 const pointerPoint = new THREE.Vector3(), promptPoint = new THREE.Vector3();
 const popup = createPropPopup($('game'), { clearInput });
+const focusGame = () => canvas.focus({ preventScroll: true });
+const familyPhoto = createFamilyPhoto($('game'), { clearInput, focusGame });
 const propHud = createPropHud($('game'));
 let review = null;
 let authoredBlocks = [], bookPlatforms = [], bookRetryNotice = 0;
@@ -184,8 +187,9 @@ const schoolRace = createSchoolRace();
 const raceArtwork = createSchoolRaceArtwork(scene, schoolRace);
 const raceCountdown = $('school-race-countdown');
 const schoolDialogue = createSchoolDialogue($('game'), {
-  clearInput, focusGame: () => canvas.focus({ preventScroll: true }),
+  clearInput, focusGame,
 });
+const interactionModalOpen = () => popup.active || familyPhoto.active || schoolDialogue.active || review.modal;
 
 review=createReview({scene,root:$('game'),canvas,player,keys,clearInput,
   previewRoom, interactive:()=>!editor.active && !finished && !paused && !schoolRace.active, closeEditor(){if(editor.active)editor.toggle();},
@@ -261,11 +265,11 @@ const isEditingField = event => event.target.closest?.('input, select, textarea,
 const isTyping = event => event.target.closest?.('input:not([type]), input[type=text], input[type=password], textarea, [contenteditable]');
 window.addEventListener('keydown', (event) => {
   // Resume audio before fullscreen can consume the same input gesture.
-  if (!popup.active && !schoolDialogue.active && event.isTrusted && !event.repeat && !isEditingField(event) && playKeys.includes(event.code)) void feedback.unlock();
+  if (!interactionModalOpen() && event.isTrusted && !event.repeat && !isEditingField(event) && playKeys.includes(event.code)) void feedback.unlock();
 }, { capture: true });
 canvas.addEventListener('pointerdown', () => { void feedback.unlock(); });
 window.addEventListener('keydown', (event) => {
-  if (review.modal || popup.active || schoolDialogue.active || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (interactionModalOpen() || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.code === 'KeyP' && !event.repeat && !isTyping(event)) {
     event.preventDefault();
     if (schoolRace.active) return;
@@ -311,6 +315,7 @@ window.addEventListener('keydown', (event) => {
     }
     actions.interact();
     if (interaction?.type === 'image') void popup.show(interaction.image);
+    if (interaction?.type === 'family-photo') familyPhoto.show();
     if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) propHud.collect(interaction);
   }
   else if (event.code === 'Space') {
@@ -339,11 +344,11 @@ function resize() {
 window.addEventListener('resize', resize);
 document.addEventListener('fullscreenchange', () => {
   resize();
-  if (!editor.active && !popup.active && !schoolDialogue.active) canvas.focus({ preventScroll: true });
+  if (!editor.active && !interactionModalOpen()) focusGame();
 });
 resize();
 $('loading').hidden = true;
-setupFullscreen($('game'), $('fullscreen'), () => !editor.active && !popup.active && !schoolDialogue.active && !review.modal, previewRoom);
+setupFullscreen($('game'), $('fullscreen'), () => !editor.active && !interactionModalOpen(), previewRoom);
 
 function frame(now) {
   const delta = Math.min((now - last) / 1000, .05); last = now;
@@ -357,7 +362,7 @@ function frame(now) {
   feedback.setGlowColor(glowColor);
   // Shared sprites belong to earlier rooms and may still be decoding in the editor.
   const canStep = propsReady || lightScene === 2 || lightScene === 3;
-  if (canStep && !paused && !finished && !popup.active && !schoolDialogue.active && !review.modal && started) {
+  if (canStep && !paused && !finished && !interactionModalOpen() && started) {
     accumulator += delta;
     const move = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     while (accumulator >= PHYSICS.fixedDt) {
@@ -454,8 +459,8 @@ function frame(now) {
     : showBookHits ? `被砸中 · Book hits ${schoolBooks.hits} / 2` : '';
   bookStatus.hidden = !bookMessage;
   if (bookStatus.textContent !== bookMessage) bookStatus.textContent = bookMessage;
-  review.update(delta,!editor.active && !finished && !popup.active && !schoolDialogue.active && !schoolRace.active,!paused && !document.hidden,camera);
-  const canInteract = !review.hasPrompt && !review.modal && propsReady && !finished && !popup.active && !schoolDialogue.active && !schoolRace.active;
+  review.update(delta,!editor.active && !finished && !popup.active && !familyPhoto.active && !schoolDialogue.active && !schoolRace.active,!paused && !document.hidden,camera);
+  const canInteract = !review.hasPrompt && propsReady && !finished && !interactionModalOpen() && !schoolRace.active;
   const studentPrompt = canInteract && !riding && !editor.active && canTalkToStudent() ? escort.prompt : null;
   const racePrompt = canInteract && !riding && !editor.active ? schoolRacePrompt() : null;
   const boardPrompt = canInteract && !riding && !editor.active && !racePrompt ? badgeBoardPrompt() : null;
@@ -496,6 +501,7 @@ function frame(now) {
     schoolBooks: { time: schoolBooks.time, hits: schoolBooks.hits, landed: schoolBooks.landed, retry: Boolean(bookRetryNotice),
       dropped: schoolBooks.books.filter(book => book.body).length },
     schoolRace: { stage: schoolRace.stage, s: schoolRace.s, countdown, result: schoolRace.result, prompt: Boolean(racePrompt) },
+    familyPhoto: familyPhoto.active,
     homeNight: homeNight.value, homeNightActive: props.nightActive, completedProps: props.completedIds,
   });
   requestAnimationFrame(frame);

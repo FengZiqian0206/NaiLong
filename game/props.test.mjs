@@ -209,11 +209,12 @@ test('Home uses proximity-scoped night and replaces completed props at their ori
   for (const id of fragments.slice(0, 2)) assert.equal(use(id).type, 'pickup');
   assert.equal(use(photo).type, 'blocked', 'the frame needs all three fragments');
   assert.equal(use(fragments[2]).type, 'pickup');
-  assert.equal(use(photo), null);
+  assert.deepEqual(use(photo), { type: 'family-photo' });
   visit(45);
   assert.ok(meshes.get(photo).visible);
   assert.equal(art(photo), 'family-photo-complete.webp');
-  assert.equal(props.activeId, null);
+  assert.equal(props.activeId, photo);
+  assert.deepEqual(use(photo), { type: 'family-photo' }, 'the completed family photo can be viewed again');
   assert.equal(use(bell).type, 'pickup');
   assert.deepEqual(use(dog), { type: 'image', image: blob });
   visit(56);
