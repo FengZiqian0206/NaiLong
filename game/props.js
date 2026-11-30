@@ -42,7 +42,7 @@ function propDistance(point, prop, pose = runtimePose(prop)) {
 function nearbyProp(props, point) {
   let nearest = null, best = Infinity;
   for (const prop of props) {
-    if (!prop.interactive || prop.fadeTime !== null || prop.fall?.gone) continue;
+    if (prop.scripted || !prop.interactive || prop.fadeTime !== null || prop.fall?.gone) continue;
     const pose = runtimePose(prop);
     const distance = propDistance(point, prop, pose);
     if (distance > reach) continue;
@@ -152,8 +152,9 @@ async function uploadTexture(blob) {
   return texture;
 }
 
-export async function createProps(scene) {
+export async function createProps(scene, { scriptedIds = [] } = {}) {
   const props = new Map();
+  const scripted = new Set(scriptedIds);
   const collected = new Set();
   const homeAssets = new Map();
   const geometry = new THREE.PlaneGeometry(1, 1, 16, 1);
@@ -218,7 +219,7 @@ export async function createProps(scene) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = definition.asset ? .5 : .6;
-    const prop = { ...definition, interactive: definition.interactive !== false,
+    const prop = { ...definition, scripted: scripted.has(definition.id), interactive: definition.interactive !== false,
       behavior: behaviors.has(definition.behavior) ? definition.behavior : 'bounce', requires: [], fallZone: null,
       mesh, elapsed: bounceDuration, fadeTime: null };
     const placed = change(prop, definition);
@@ -296,7 +297,7 @@ export async function createProps(scene) {
     stepHazards(before, player, dt) {
       let hit = false;
       for (const prop of props.values()) {
-        if (prop.interactive && prop.fadeTime === null && stepFallingProp(prop.fall, before, player, dt)) hit = true;
+        if (!prop.scripted && prop.interactive && prop.fadeTime === null && stepFallingProp(prop.fall, before, player, dt)) hit = true;
       }
       return hit;
     },
@@ -344,7 +345,7 @@ export async function createProps(scene) {
         const fading = !editing && prop.fadeTime !== null;
         const fade = fading ? THREE.MathUtils.smoothstep(prop.fadeTime, 0, fadeDuration) : 0;
         const pose = editing ? prop : runtimePose(prop);
-        prop.mesh.visible = (editing || !prop.fall?.gone) && fade < 1 &&
+        prop.mesh.visible = (editing || (!prop.scripted && !prop.fall?.gone)) && fade < 1 &&
           Math.abs(routeDelta(pose.s, cameraS)) < Math.max(viewWidth, viewHeight) * .75 + 10 + prop.width;
         const uniforms = prop.mesh.material.uniforms;
         uniforms.bounds.value.x = pose.s;

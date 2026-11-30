@@ -7,13 +7,15 @@ import { addArtwork } from './artwork.js?v=20261130';
 import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261127b';
-import { createProps, propPoint } from './props.js?v=20261127e';
-import { createPropEditor } from './prop-editor.js?v=20261130';
+import { createProps, propPoint } from './props.js?v=20261130-school';
+import { createPropEditor } from './prop-editor.js?v=20261130-school';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
 import { createPropHud } from './prop-hud.js?v=20261127c';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
+import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261130';
+import { createSchoolDialogue } from './school-dialogue.js?v=20261130';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world');
@@ -78,7 +80,7 @@ try {
   const initialWidth = viewHeight * window.innerWidth / window.innerHeight;
   [updateArtwork, character, props] = await Promise.all([
     addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, viewHeight, endProgress), initialWidth, viewHeight),
-    createCharacter(scene, WORLD.radius), createProps(scene),
+    createCharacter(scene, WORLD.radius), createProps(scene, { scriptedIds: [STUDENT_PROP_ID] }),
   ]);
 }
 catch(error) { $('loading').textContent = 'Scene artwork could not load. Please refresh to retry.'; throw error; }
@@ -139,6 +141,16 @@ const editor = createPropEditor({
 });
 let propsReady = false;
 void editor.ready.then(() => { propsReady = true; });
+const escort = createSchoolEscort();
+const student = createSchoolStudent(scene, escort);
+const schoolDialogue = createSchoolDialogue($('game'), {
+  clearInput, focusGame: () => canvas.focus({ preventScroll: true }), locale: () => editor.locale,
+});
+
+function canTalkToStudent() {
+  return propsReady && student.ready && !player.falling &&
+    escort.canTalk(player.progress * WORLD.totalLength, Math.hypot(player.x, player.y) - WORLD.ringRadius);
+}
 
 function followRide(position) {
   const anchor = worldAt(position.s);
@@ -162,6 +174,7 @@ function restart() {
   actions.reset();
   props.reset(player);
   propHud.reset();
+  escort.reset();
   Object.assign(cameraPose, createCameraPose(player, viewHeight));
   accumulator = 0; paused = false; finished = false; started = false; wideView = false;
   canvas.focus({ preventScroll: true });
@@ -171,11 +184,11 @@ const isEditingField = event => event.target.closest?.('input, select, textarea,
 const isTyping = event => event.target.closest?.('input:not([type]), input[type=text], input[type=password], textarea, [contenteditable]');
 window.addEventListener('keydown', (event) => {
   // Resume audio before fullscreen can consume the same input gesture.
-  if (!popup.active && event.isTrusted && !event.repeat && !isEditingField(event) && playKeys.includes(event.code)) void feedback.unlock();
+  if (!popup.active && !schoolDialogue.active && event.isTrusted && !event.repeat && !isEditingField(event) && playKeys.includes(event.code)) void feedback.unlock();
 }, { capture: true });
 canvas.addEventListener('pointerdown', () => { void feedback.unlock(); });
 window.addEventListener('keydown', (event) => {
-  if (popup.active || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (popup.active || schoolDialogue.active || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.code === 'KeyP' && !event.repeat && !isTyping(event)) {
     event.preventDefault();
     if (props.ridingId) disembark(props.exitRide());
@@ -194,6 +207,11 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'KeyE') {
     if (editor.active) return;
     if (props.ridingId) { disembark(props.exitRide()); return; }
+    if (canTalkToStudent()) {
+      actions.interact();
+      schoolDialogue.show('intro', escort.accept);
+      return;
+    }
     const interaction = player.falling || !propsReady ? null : props.interact(player);
     if (interaction?.type === 'blocked') return;
     if (interaction?.type === 'ride') {
@@ -224,11 +242,11 @@ function resize() {
 window.addEventListener('resize', resize);
 document.addEventListener('fullscreenchange', () => {
   resize();
-  if (!editor.active && !popup.active) canvas.focus({ preventScroll: true });
+  if (!editor.active && !popup.active && !schoolDialogue.active) canvas.focus({ preventScroll: true });
 });
 resize();
 $('loading').hidden = true;
-setupFullscreen($('game'), $('fullscreen'), () => !editor.active && !popup.active);
+setupFullscreen($('game'), $('fullscreen'), () => !editor.active && !popup.active && !schoolDialogue.active);
 
 function frame(now) {
   const delta = Math.min((now - last) / 1000, .05); last = now;
@@ -240,7 +258,7 @@ function frame(now) {
   const glowStrength = THREE.MathUtils.lerp(glowIntensity[lightScene], glowIntensity[nextLight], blend);
   glowColor.copy(glowPalette[lightScene]).lerp(glowPalette[nextLight], blend);
   feedback.setGlowColor(glowColor);
-  if (propsReady && !paused && !finished && !popup.active && started) {
+  if (propsReady && !paused && !finished && !popup.active && !schoolDialogue.active && started) {
     accumulator += delta;
     const move = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     while (accumulator >= PHYSICS.fixedDt) {
@@ -263,6 +281,12 @@ function frame(now) {
       }
       if (player.won) {
         finished = true; clearInput();
+        break;
+      }
+      if (!editor.active && escort.step(player.progress * WORLD.totalLength,
+        Math.hypot(player.x, player.y) - WORLD.ringRadius, player.grounded, PHYSICS.fixedDt)) {
+        schoolDialogue.show('arrived');
+        accumulator = 0;
         break;
       }
     }
@@ -301,9 +325,12 @@ function frame(now) {
   goal.scale.setScalar(pulse); goalCore.scale.setScalar(2 - pulse);
   goal.visible = goalCore.visible = player.lapProgress > .85;
   updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight);
+  student.update(paused ? 0 : delta, framed.progress * WORLD.totalLength, viewWidth, viewHeight, editor.active);
+  const canInteract = propsReady && !finished && !popup.active && !schoolDialogue.active;
+  const studentPrompt = canInteract && !riding && !editor.active && canTalkToStudent() ? escort.prompt : null;
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
-    propsReady && !finished && !popup.active);
-  const prompt = props.prompt;
+    canInteract && !studentPrompt);
+  const prompt = studentPrompt ?? props.prompt;
   if (prompt) {
     const point = worldAt(prompt.s, prompt.h);
     promptPoint.set(point.x, point.y, 0).project(camera);
@@ -328,6 +355,7 @@ function frame(now) {
     character: character.state, glow: '#' + glowColor.getHexString(), feedback: feedback.diagnostics,
     activeProp: props.activeId, blockedProp: prompt?.blocked ?? false, riding: props.ridingId ?? null,
     animatingProp: props.animatingId, collectedProps: props.collectedIds, hazards: props.hazardStates, imagePopup: popup.active,
+    schoolStudent: { stage: escort.stage, s: escort.s, direction: escort.direction, dialogue: schoolDialogue.active },
   });
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
