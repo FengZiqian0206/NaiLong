@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { createPainterlyPass } from './painterly-pass.js?v=20261130-paint';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds } from './camera.js?v=20261127d';
 import { setupFullscreen } from './fullscreen.js?v=20261125';
@@ -26,7 +27,7 @@ try {
   $('loading').textContent = 'WebGL could not start. Enable hardware acceleration and reload.';
   throw new Error('WebGL is unavailable');
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.info.autoReset = false;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9bb3a1');
 const homeNight = { value: 0 };
@@ -34,6 +35,7 @@ const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
 const debug = parameters.has('debug');
+const painterly = debug && parameters.get('paint') === 'off' ? null : createPainterlyPass(renderer);
 const routeEnd = PANELS.at(-1).start + PANELS.at(-1).length;
 const endProgress = routeEnd / WORLD.totalLength;
 const player = createPlayer({ bounded: true });
@@ -239,7 +241,12 @@ document.addEventListener('visibilitychange', () => {
 });
 canvas.addEventListener('pointerdown', () => canvas.focus({ preventScroll: true }));
 function resize() {
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  const width = window.innerWidth, height = window.innerHeight;
+  const pixelBudget = Math.sqrt(3_000_000 / (width * height));
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2, pixelBudget);
+  if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(width, height);
+  painterly?.resize();
 }
 window.addEventListener('resize', resize);
 document.addEventListener('fullscreenchange', () => {
@@ -345,11 +352,14 @@ function frame(now) {
   const percent = finished ? 100 : Math.min(99, Math.max(0, Math.floor(player.lapProgress / goalLapProgress * 100)));
   $('progress').innerHTML = `${String(percent).padStart(2, '0')}<span>%</span>`;
   $('progress-fill').style.width = `${percent}%`;
+  renderer.info.reset();
+  if (painterly) painterly.render(scene, camera);
+  else renderer.render(scene, camera);
   if (debug) canvas.dataset.diagnostics = JSON.stringify({
     x: player.x, y: player.y, grounded: player.grounded, groundId: player.groundId, jumps: player.jumps, airJumpUsed: player.airJumpUsed,
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
-    elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta,
+    elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: Boolean(painterly),
     falling: player.falling, fallLocked: cameraPose.fallLocked, cameraLift: cameraPose.lift,
     respawns: player.respawnId, respawnScene: player.respawnScene + 1,
     fullscreen: Boolean(document.fullscreenElement),
@@ -361,7 +371,6 @@ function frame(now) {
     schoolStudent: { stage: escort.stage, s: escort.s, direction: escort.direction, dialogue: schoolDialogue.active },
     homeNight: homeNight.value, homeNightActive: props.nightActive, completedProps: props.completedIds,
   });
-  renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
