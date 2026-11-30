@@ -194,26 +194,28 @@ const transitionPaint=`
     return color;
   }`;
 
-export async function addArtwork(scene) {
-  const loader=new THREE.TextureLoader();
-  async function loadTexture(filename,isColor=true) {
-    const texture=await loader.loadAsync(new URL('./assets/'+filename,import.meta.url).href);
-    if(isColor) texture.colorSpace=THREE.SRGBColorSpace;
-    return texture;
+// Every artwork strip lies between two rays from the center of the ring.
+// Project the four corners of the actual, rotated camera onto that same arc.
+function viewportArc({x,y,angle},width,height) {
+  const cos=Math.cos(angle),sin=Math.sin(angle);
+  if(Math.abs(x*cos+y*sin)<=width/2 && Math.abs(y*cos-x*sin)<=height/2) {
+    return {center:0,radius:WORLD.totalLength/2};
   }
-  const maskedScenes=new Set([0,1]);
-  const [maps,bridges]=await Promise.all([
-    Promise.all(PANELS.map(async panel=>{
-      if(!panel.image) return null;
-      const [art,mask]=await Promise.all([
-        loadTexture(panel.index===0?'home/level1-clean.png?v=20261125':panel.image),
-        maskedScenes.has(panel.index)?loadTexture('level'+(panel.index+1)+'_mask.jpg',false):null,
-      ]);
-      return {art,mask};
-    })),
-    Promise.all(TRANSITIONS.map(transition=>transition.image?loadTexture(transition.image):null)),
-  ]);
-  const meshes=[];
+  const middle=Math.atan2(x,y);
+  let left=0,right=0;
+  for(const dx of [-width/2,width/2]) {
+    for(const dy of [-height/2,height/2]) {
+      const corner=Math.atan2(x+dx*cos-dy*sin,y+dx*sin+dy*cos);
+      const offset=THREE.MathUtils.euclideanModulo(corner-middle+Math.PI,2*Math.PI)-Math.PI;
+      left=Math.min(left,offset);
+      right=Math.max(right,offset);
+    }
+  }
+  return {center:(middle+(left+right)/2)*WORLD.ringRadius,radius:(right-left)/2*WORLD.ringRadius};
+}
+
+export async function addArtwork(scene,initialView,initialWidth,initialHeight) {
+  const loader=new THREE.TextureLoader();
   function meshStrip(start,end,column,uniforms,fragment,renderOrder=0) {
     const vertices=[],uv=[],warp=[],indices=[];
     const columns=Math.ceil((end-start)/.25);
@@ -249,11 +251,10 @@ export async function addArtwork(scene) {
     });
     const mesh=new THREE.Mesh(geometry,material);
     mesh.renderOrder=renderOrder;
-    scene.add(mesh);
-    meshes.push({mesh,center:(start+end)/2,length:end-start});
+    return mesh;
   }
   function neutralRoad(start,end,floor) {
-    meshStrip(start,end,s=>{
+    return meshStrip(start,end,s=>{
       const top=floor(s);
       return [top-.3,top];
     },{},`
@@ -263,13 +264,10 @@ export async function addArtwork(scene) {
       }`, -1);
   }
 
-  for(const panel of PANELS) {
+  function buildPanel(panel,art,mask) {
     const {index,baseline,pixelScale,source,start,length}=panel;
-    const map=maps[index],end=start+length;
-    if(!map) {
-      neutralRoad(start,end,()=>3*pixelScale);
-      continue;
-    }
+    const end=start+length;
+    if(!art) return neutralRoad(start,end,()=>3*pixelScale);
     const previous=TRANSITIONS[(index+PANELS.length-1)%PANELS.length];
     const next=TRANSITIONS[index];
     const artHeight=source.height*pixelScale;
@@ -277,10 +275,10 @@ export async function addArtwork(scene) {
     // view. Continue its ceiling and foundation outside the painted strip.
     const endpoint=index===0||index===PANELS.length-1;
     const above=endpoint?62:0,below=endpoint?36:0;
-    meshStrip(start,end,()=>[(baseline-source.height)*pixelScale-below,baseline*pixelScale+above],{
-      art:{value:map.art},
-      mask:{value:map.mask??map.art},
-      hasMask:{value:Number(Boolean(map.mask))},
+    return meshStrip(start,end,()=>[(baseline-source.height)*pixelScale-below,baseline*pixelScale+above],{
+      art:{value:art},
+      mask:{value:mask??art},
+      hasMask:{value:Number(Boolean(mask))},
       sourceBand:{value:new THREE.Vector2(1+(above+below)/artHeight,-below/artHeight)},
       fadeIn:{value:edgeBlends[previous.index][1]/length},
       fadeDelay:{value:panelLead[index]/length},
@@ -326,28 +324,23 @@ export async function addArtwork(scene) {
         return color;
       }`);
   }
-  for(const transition of TRANSITIONS) {
+  function buildTransition(transition,stripStart,stripEnd,art) {
     const {index,groundStart,start,end}=transition;
     const top=s=>transitionTop(transition,s);
-    if(!bridges[index]) {
-      neutralRoad(groundStart,end,top);
-      continue;
-    }
+    if(!art) return neutralRoad(groundStart,end,top);
     const [entry,exit]=registrations[index];
     const before=PANELS[index],after=PANELS[index+1];
     const {pixelScale}=before;
-    const {width,height}=bridges[index].image;
+    const {width,height}=art.image;
     const {length,exitTop,entryTop}=transition;
     const startRow=entry.y+entry.sy*(before.baseline-exitTop/pixelScale-entry.levelY);
     const endRow=exit.y+exit.sy*(after.baseline-entryTop/after.pixelScale-exit.levelY);
     const leftRate=entry.sx/pixelScale,rightRate=exit.sx/after.pixelScale;
     const averageRate=(exit.x-entry.x)/length;
-    const extra=panelLead[index+1];
     const overscan=index===0?1.65:0;
     const road=roadProfiles[index]&&[[entry.x,startRow],...roadProfiles[index],[exit.x,endRow]];
     const scenery=sceneryProfiles[index]&&[[entry.x,startRow],...sceneryProfiles[index],[exit.x,endRow]];
-    const [leftBlend,rightBlend]=edgeBlends[index];
-    meshStrip(start-leftBlend*1.28,end+extra+rightBlend*1.28,s=>{
+    return meshStrip(stripStart,stripEnd,s=>{
       const t=THREE.MathUtils.clamp((s-start)/length,0,1);
       // Preserve the scale at each join and distribute the width adjustment
       // through the unique middle of the plate.
@@ -379,7 +372,7 @@ export async function addArtwork(scene) {
       const floor=1+(trackHeight-ceiling)/artHeight;
       return [ceiling-(1+overscan)*artHeight,ceiling+overscan*artHeight,sourceX/width,safeShift,floor,s-end,artHeight];
     },{
-      art:{value:bridges[index]},
+      art:{value:art},
       overscan:{value:overscan},
       garden:{value:Number(index===4)},
       transitionIndex:{value:index},
@@ -389,13 +382,67 @@ export async function addArtwork(scene) {
     },transitionPaint,-2);
   }
 
+  const strips=PANELS.map(panel=>{
+    const files=panel.image?[panel.index===0?'home/level1-clean.png?v=20261125':panel.image]:[];
+    if(files.length && panel.index<2) files.push('level'+(panel.index+1)+'_mask.jpg');
+    return {start:panel.start,end:panel.start+panel.length,files,build:(art,mask)=>buildPanel(panel,art,mask)};
+  });
+  for(const transition of TRANSITIONS) {
+    const {index,image}=transition;
+    const start=image?transition.start-edgeBlends[index][0]*1.28:transition.groundStart;
+    const end=image?transition.end+panelLead[index+1]+edgeBlends[index][1]*1.28:transition.end;
+    strips.push({start,end,files:image?[image]:[],build:art=>buildTransition(transition,start,end,art)});
+  }
+
+  async function loadStrip(strip) {
+    const loaded=await Promise.allSettled(strip.files.map(file=>loader.loadAsync(new URL('./assets/'+file,import.meta.url).href)));
+    const textures=loaded.filter(result=>result.status==='fulfilled').map(result=>result.value);
+    try {
+      const failure=loaded.find(result=>result.status==='rejected');
+      if(failure) throw failure.reason;
+      if(!strip.keep) return;
+      if(textures[0]) textures[0].colorSpace=THREE.SRGBColorSpace;
+      strip.mesh=strip.build(...textures);
+      strip.textures=textures;
+      strip.mesh.visible=strip.visible;
+      scene.add(strip.mesh);
+    } finally {
+      if(!strip.mesh) for(const texture of textures) texture.dispose();
+    }
+  }
+
   const colors=['#9bb3a1','#83bce9','#302238','#0b2231','#163e53','#51486e'].map(color=>new THREE.Color(color));
-  return (progress,width,height,viewProgress=progress)=>{
-    const s=progress*WORLD.totalLength, viewS=viewProgress*WORLD.totalLength;
-    const visibleRadius=Math.max(width*.65,height*.55)+10;
-    for(const {mesh,center,length} of meshes) {
-      const delta=Math.abs(center-viewS);
-      mesh.visible=Math.min(delta,Math.abs(WORLD.totalLength-delta))<visibleRadius+length/2;
+  function update(progress,view,width,height,initial=false) {
+    const s=progress*WORLD.totalLength;
+    const arc=viewportArc(view,width,height);
+    const firstFrame=initial?[]:null;
+    for(const strip of strips) {
+      let distance=(strip.start+strip.end)/2-arc.center;
+      distance-=Math.round(distance/WORLD.totalLength)*WORLD.totalLength;
+      const gap=Math.abs(distance)-(strip.end-strip.start)/2-arc.radius;
+      strip.visible=gap<=0;
+      // Fetch ahead when approaching and keep a wider buffer on the way out,
+      // so reversing at a seam doesn't repeatedly load the same textures.
+      strip.keep=gap<=64;
+      if(strip.mesh) {
+        strip.mesh.visible=strip.visible;
+        if(!strip.keep) {
+          scene.remove(strip.mesh);
+          strip.mesh.geometry.dispose();
+          strip.mesh.material.dispose();
+          for(const texture of strip.textures) texture.dispose();
+          strip.mesh=strip.textures=null;
+        }
+      } else if(gap<=32) {
+        if(!strip.pending && (!strip.retryAt || performance.now()>=strip.retryAt)) {
+          strip.pending=loadStrip(strip);
+          strip.pending.then(()=>{strip.pending=null;},()=>{
+            strip.pending=null;
+            strip.retryAt=performance.now()+5000;
+          });
+        }
+        if(initial && strip.visible && strip.pending) firstFrame.push(strip.pending);
+      }
     }
     const index=sceneAt(s),transition=transitionAt(s);
     scene.background.copy(colors[index]);
@@ -403,5 +450,8 @@ export async function addArtwork(scene) {
       const t=THREE.MathUtils.smoothstep(s,transition.start,transition.end);
       scene.background.lerp(colors[(index+1)%colors.length],t);
     }
-  };
+    if(initial) return Promise.all(firstFrame);
+  }
+  await update(initialView.progress,initialView,initialWidth,initialHeight,true);
+  return update;
 }

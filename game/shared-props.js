@@ -3,15 +3,22 @@ import { normalizeMotion } from './prop-motion.js?v=20261127e';
 
 const repository = 'https://api.github.com/repos/FengZiqian0206/NaiLong';
 const manifestPath = 'game/assets/shared-props.json';
-const contentsURL = `${repository}/contents/${manifestPath}`;
+const chunkDirectory = 'shared-prop-images';
 const localManifest = new URL('./assets/shared-props.json', import.meta.url);
 const publicManifest = `https://raw.githubusercontent.com/FengZiqian0206/NaiLong/refs/heads/main/${manifestPath}`;
 const photoTypes = ['image/png', 'image/jpeg', 'image/webp'];
 const modes = ['bounce', 'disappear', 'image'];
-const maxImageBytes = 6 * 1024 * 1024;
-const maxLayoutBytes = 16 * 1024 * 1024;
+export const MAX_SHARED_IMAGE_BYTES = 100 * 1024 * 1024;
+const maxLayoutImageBytes = 2 * MAX_SHARED_IMAGE_BYTES;
+const chunkBytes = 8 * 1024 * 1024;
+const legacyManifestLimit = 16 * 1024 * 1024;
+const shaPattern = /^[0-9a-f]{40}$/;
+const invalidImage = 'An image in the shared layout is invalid.';
+const imageLimitMessage = 'Each published image must be 100 MB or smaller.';
+const totalLimitMessage = 'The images in a shared layout must total 200 MB or less.';
 
 function asBase64(bytes) {
+  if (bytes.toBase64) return bytes.toBase64();
   let binary = '';
   for (let start = 0; start < bytes.length; start += 8192) {
     binary += String.fromCharCode(...bytes.subarray(start, start + 8192));
@@ -20,6 +27,7 @@ function asBase64(bytes) {
 }
 
 function fromBase64(text) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text);
   const binary = atob(text);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
@@ -35,21 +43,18 @@ function imageType(bytes) {
   return '';
 }
 
-async function serializeImage(blob, allowedTypes) {
-  if (!(blob instanceof Blob)) throw new Error('Choose an image for the object before publishing.');
-  if (blob.size > maxImageBytes) throw new Error('Each published image must be 6 MB or smaller.');
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  const type = imageType(bytes);
-  if (!allowedTypes.includes(type)) throw new Error('The layout contains an unsupported image.');
-  return { type, data: asBase64(bytes) };
+function legacyImage(image, allowedTypes) {
+  if (!image || !allowedTypes.includes(image.type) || typeof image.data !== 'string') throw new Error(invalidImage);
+  const bytes = fromBase64(image.data);
+  if (imageType(bytes) !== image.type) throw new Error(invalidImage);
+  return new Blob([bytes], { type: image.type });
 }
 
-function storedImage(image, allowedTypes) {
-  if (!image || !allowedTypes.includes(image.type) || typeof image.data !== 'string' ||
-    image.data.length > Math.ceil(maxImageBytes / 3) * 4) throw new Error('An image in the shared layout is invalid.');
-  const bytes = fromBase64(image.data);
-  if (bytes.length > maxImageBytes || imageType(bytes) !== image.type) throw new Error('An image in the shared layout is invalid.');
-  return new Blob([bytes], { type: image.type });
+function validateImageReference(image, allowedTypes) {
+  if (!image || !allowedTypes.includes(image.type) || !Number.isSafeInteger(image.size) ||
+    image.size < 12 || image.size > MAX_SHARED_IMAGE_BYTES || !Array.isArray(image.chunks) ||
+    image.chunks.length !== Math.ceil(image.size / chunkBytes) ||
+    !image.chunks.every(sha => typeof sha === 'string' && shaPattern.test(sha))) throw new Error(invalidImage);
 }
 
 function layoutRecords(props) {
@@ -91,43 +96,96 @@ function layoutBlocks(blocks = []) {
 }
 
 function parseLayout(text) {
-  if (text.length > maxLayoutBytes) throw new Error('The shared layout is too large.');
+  // Version 1 contains inline base64. Version 2 only contains placement and chunk references.
+  if (text.length > legacyManifestLimit) throw new Error('The shared layout is too large.');
   const { version, revision, props, includesDefaults, blocks } = JSON.parse(text);
-  if (version !== 1 || typeof revision !== 'string' ||
+  if (![1, 2].includes(version) || typeof revision !== 'string' ||
     (revision !== 'initial' && !/^[0-9a-f-]{36}$/i.test(revision))) {
     throw new Error('This shared layout could not be read.');
   }
-  return { revision, props, blocks: layoutBlocks(blocks), includesDefaults: includesDefaults === true };
-}
-
-async function readLayout(response) {
-  if (!response.ok) throw new Error('The shared layout is unavailable.');
-  const { revision, props, blocks, includesDefaults } = parseLayout(await response.text());
-  return { revision, blocks, includesDefaults, props: layoutRecords(props).map((prop, index) => {
+  const records = layoutRecords(props);
+  let size = 0;
+  records.forEach((prop, index) => {
     const { sprite, popup } = props[index];
     if (prop.interactive && !prop.motion && prop.behavior === 'image' && !popup) throw new Error('A shared image interaction has no image.');
-    return { ...prop, blob: prop.asset ? undefined : storedImage(sprite, ['image/png']),
-      popupImage: popup ? storedImage(popup, photoTypes) : undefined };
-  }) };
+    if (version === 2) {
+      if (!prop.asset) {
+        validateImageReference(sprite, ['image/png']);
+        size += sprite.size;
+      }
+      if (popup) {
+        validateImageReference(popup, photoTypes);
+        size += popup.size;
+      }
+    }
+  });
+  if (size > maxLayoutImageBytes) throw new Error(totalLimitMessage);
+  return { version, revision, props, records, blocks: layoutBlocks(blocks), includesDefaults: includesDefaults === true };
+}
+
+async function readLayout(manifestURL) {
+  const response = await fetch(manifestURL, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(60000) });
+  if (!response.ok) throw new Error('The shared layout is unavailable.');
+  const { version, revision, props, records, blocks, includesDefaults } = parseLayout(await response.text());
+  const downloads = new Map();
+  async function readImage(image, allowedTypes) {
+    if (version === 1) return legacyImage(image, allowedTypes);
+    const parts = [];
+    for (const sha of image.chunks) {
+      if (!downloads.has(sha)) {
+        const url = new URL(`${chunkDirectory}/${sha}.bin`, manifestURL);
+        const options = { cache: 'force-cache', credentials: 'omit', signal: AbortSignal.timeout(120000) };
+        downloads.set(sha, fetch(url, options).then(async response => {
+          if (response.status === 404 && url.hostname === 'raw.githubusercontent.com') {
+            // Main may have moved since we read the manifest. Fetch the immutable blob.
+            response = await fetch(`${repository}/git/blobs/${sha}`, {
+              ...options, headers: { Accept: 'application/vnd.github.raw+json' },
+            });
+          }
+          if (!response.ok) throw new Error('The shared layout is unavailable.');
+          return response.blob();
+        }));
+      }
+      const part = await downloads.get(sha);
+      if (part.size !== Math.min(chunkBytes, image.size - parts.length * chunkBytes)) throw new Error(invalidImage);
+      parts.push(part);
+    }
+    const blob = new Blob(parts, { type: image.type });
+    if (imageType(new Uint8Array(await blob.slice(0, 12).arrayBuffer())) !== image.type) throw new Error(invalidImage);
+    return blob;
+  }
+  // Keep downloads bounded even when all objects use independent images.
+  let next = 0;
+  async function readObjects() {
+    while (next < records.length) {
+      const index = next++;
+      const { sprite, popup } = props[index];
+      Object.assign(records[index], {
+        blob: records[index].asset ? undefined : await readImage(sprite, ['image/png']),
+        popupImage: popup ? await readImage(popup, photoTypes) : undefined,
+      });
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, records.length) }, readObjects));
+  return { revision, blocks, includesDefaults, props: records };
 }
 
 export async function loadSharedProps() {
-  const options = { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(5000) };
   if (localManifest.origin === 'https://fengziqian0206.github.io' && localManifest.pathname.startsWith('/NaiLong/')) {
     // A saved layout is public as soon as the commit reaches GitHub, even while Pages rebuilds.
-    try { return await readLayout(await fetch(`${publicManifest}?t=${Date.now()}`, options)); }
+    try { return await readLayout(`${publicManifest}?t=${Date.now()}`); }
     catch { /* The deployed layout is available as a same-origin fallback. */ }
   }
-  return readLayout(await fetch(localManifest, { ...options, signal: AbortSignal.timeout(5000) }));
+  return readLayout(localManifest);
 }
 
 const conflictMessage = 'The shared layout changed. Keep your local draft, reload the game and review it before publishing again.';
 
-async function githubRequest(url, token, options = {}, accept = 'application/vnd.github.object+json') {
+async function githubRequest(url, token, options = {}, accept = 'application/vnd.github+json') {
   let response;
   try {
     response = await fetch(url, {
-      ...options, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(30000),
+      ...options, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(120000),
       headers: { Accept: accept, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json',
         'X-GitHub-Api-Version': '2022-11-28' },
     });
@@ -138,9 +196,19 @@ async function githubRequest(url, token, options = {}, accept = 'application/vnd
   if (response.status === 403 || response.status === 404) {
     throw new Error('GitHub denied access. Give the token Contents read and write access to FengZiqian0206/NaiLong.');
   }
-  if (response.status === 409) throw new Error(conflictMessage);
+  if (response.status === 409 || (response.status === 422 && options.method === 'PATCH' &&
+    /fast.forward/i.test((await response.clone().json().catch(() => ({}))).message ?? ''))) throw new Error(conflictMessage);
   if (!response.ok) throw new Error(`GitHub could not publish this layout (${response.status}). Your local edits are still open.`);
   return response;
+}
+
+async function gitBlobSha(bytes) {
+  const header = new TextEncoder().encode(`blob ${bytes.length}\0`);
+  const object = new Uint8Array(header.length + bytes.length);
+  object.set(header);
+  object.set(bytes, header.length);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-1', object));
+  return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export async function publishSharedProps(definitions, expectedRevision, token, collisionBlocks) {
@@ -148,32 +216,78 @@ export async function publishSharedProps(definitions, expectedRevision, token, c
   if (!/^github_pat_[a-z0-9_]+$/i.test(access)) throw new Error('Enter a fine-grained GitHub access token.');
   const records = layoutRecords(definitions);
   const blocks = layoutBlocks(collisionBlocks);
-  const totalBytes = definitions.reduce((total, prop) => total + (prop.blob?.size ?? 0) + (prop.popupImage?.size ?? 0), 0);
-  if (totalBytes > 11 * 1024 * 1024) throw new Error('The images in a shared layout must total 11 MB or less.');
-
-  const props = await Promise.all(records.map(async (prop, index) => {
+  let total = 0;
+  for (const [index, prop] of records.entries()) {
     const { blob, popupImage } = definitions[index];
+    if (!prop.asset && !(blob instanceof Blob)) throw new Error('Choose an image for the object before publishing.');
     if (prop.interactive && !prop.motion && prop.behavior === 'image' && !popupImage) throw new Error('Choose a popup image before publishing.');
-    return { ...prop, sprite: prop.asset ? undefined : await serializeImage(blob, ['image/png']),
-      popup: popupImage ? await serializeImage(popupImage, photoTypes) : undefined };
-  }));
+    for (const image of [prop.asset ? null : blob, popupImage]) {
+      if (!image) continue;
+      if (!(image instanceof Blob)) throw new Error('The layout contains an unsupported image.');
+      if (image.size > MAX_SHARED_IMAGE_BYTES) throw new Error(imageLimitMessage);
+      total += image.size;
+    }
+  }
+  if (total > maxLayoutImageBytes) throw new Error(totalLimitMessage);
+
+  async function git(path, method = 'GET', body) {
+    const response = await githubRequest(`${repository}/git/${path}`, access, { method, body: JSON.stringify(body) });
+    return response.json();
+  }
+  const head = (await git('ref/heads/main')).object.sha;
+  const base = await git(`commits/${head}`);
+  const response = await githubRequest(`${repository}/contents/${manifestPath}?ref=${head}`, access, {}, 'application/vnd.github.raw+json');
+  const current = parseLayout(await response.text());
+  if (current.revision !== expectedRevision) throw new Error(conflictMessage);
+
+  const previousChunks = new Set();
+  if (current.version === 2) {
+    for (const { sprite, popup } of current.props) {
+      for (const image of [sprite, popup]) {
+        if (image) for (const sha of image.chunks) previousChunks.add(sha);
+      }
+    }
+  }
+  const nextChunks = new Set();
+  const tree = [];
+  const chunkEntry = (sha, deleted = false) => ({
+    path: `game/assets/${chunkDirectory}/${sha}.bin`, mode: '100644', type: 'blob', sha: deleted ? null : sha,
+  });
+
+  async function writeImage(blob, allowedTypes) {
+    const type = imageType(new Uint8Array(await blob.slice(0, 12).arrayBuffer()));
+    if (!allowedTypes.includes(type)) throw new Error('The layout contains an unsupported image.');
+    const chunks = [];
+    for (let offset = 0; offset < blob.size; offset += chunkBytes) {
+      const bytes = new Uint8Array(await blob.slice(offset, offset + chunkBytes).arrayBuffer());
+      const sha = await gitBlobSha(bytes);
+      if (!previousChunks.has(sha) && !nextChunks.has(sha)) {
+        const created = await git('blobs', 'POST', { encoding: 'base64', content: asBase64(bytes) });
+        if (created.sha !== sha) throw new Error(invalidImage);
+        tree.push(chunkEntry(sha));
+      }
+      nextChunks.add(sha);
+      chunks.push(sha);
+    }
+    return { type, size: blob.size, chunks };
+  }
+
+  const props = [];
+  for (const [index, prop] of records.entries()) {
+    const { blob, popupImage } = definitions[index];
+    props.push({ ...prop, sprite: prop.asset ? undefined : await writeImage(blob, ['image/png']),
+      popup: popupImage ? await writeImage(popupImage, photoTypes) : undefined });
+  }
+  for (const sha of previousChunks) {
+    if (!nextChunks.has(sha)) tree.push(chunkEntry(sha, true));
+  }
   const revision = crypto.randomUUID();
-  const packed = new TextEncoder().encode(JSON.stringify({ version: 1, revision, includesDefaults: true, props, blocks }));
-  if (packed.byteLength > maxLayoutBytes) throw new Error('The shared layout is too large.');
-
-  const metadata = await (await githubRequest(`${contentsURL}?ref=main`, access)).json();
-  const { sha } = metadata;
-  if (!/^[a-f0-9]{40}$/i.test(sha ?? '')) throw new Error('GitHub did not return a revision for this layout.');
-  // Contents metadata omits file data above 1 MB. Read the exact immutable blob
-  // for those layouts so the checked revision and the PUT's SHA cannot diverge.
-  const current = metadata.encoding === 'base64' && metadata.content
-    ? new TextDecoder().decode(fromBase64(metadata.content))
-    : await (await githubRequest(`${repository}/git/blobs/${sha}`, access, {}, 'application/vnd.github.raw+json')).text();
-  if (parseLayout(current).revision !== expectedRevision) throw new Error(conflictMessage);
-
-  await githubRequest(contentsURL, access, { method: 'PUT', body: JSON.stringify({
-    message: 'Save shared game objects', content: asBase64(packed), sha, branch: 'main',
-  }) }, 'application/vnd.github+json');
+  const content = JSON.stringify({ version: 2, revision, includesDefaults: true, props, blocks });
+  tree.push({ path: manifestPath, mode: '100644', type: 'blob', content });
+  const changed = await git('trees', 'POST', { base_tree: base.tree.sha, tree });
+  const commit = await git('commits', 'POST', { message: 'Save shared game objects', tree: changed.sha, parents: [head] });
+  // Publishing the branch last makes the manifest and all of its images visible together.
+  await git('refs/heads/main', 'PATCH', { sha: commit.sha, force: false });
   return { revision, blocks, includesDefaults: true, props: records.map((prop, index) => ({ ...prop,
     blob: definitions[index].blob, popupImage: definitions[index].popupImage })) };
 }
