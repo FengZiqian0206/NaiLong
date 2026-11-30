@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from '../vendor/three.module.min.js';
-import { createProps } from './props.js?v=20261130-home';
+import { createProps } from './props.js?v=20261130-badges';
+import { PANELS } from './scenes.js';
 import { WORLD, samplePath } from './world.js';
 
 function mockPropImages(t) {
@@ -224,4 +225,21 @@ test('Home uses proximity-scoped night and replaces completed props at their ori
   assert.deepEqual(props.completedIds, []);
   assert.equal(art(photo), '');
   assert.equal(art(dog), '');
+});
+
+test('existing school badge props are pickups even with an older disabled or image setting', async t => {
+  const blob = mockPropImages(t);
+  const scene = new THREE.Scene();
+  const props = await createProps(scene);
+  const s = PANELS[1].start + 32;
+  const definition = await props.add({ id: 'saved-classroom-item', name: '02_badge_classroom.png',
+    s, h: 1, width: 2, interactive: false, behavior: 'image', popupImage: blob, blob });
+  assert.equal(definition.interactive, true);
+  assert.equal(definition.behavior, 'disappear');
+  const point = samplePath(s / WORLD.totalLength);
+  const player = { x: point.x + point.nx, y: point.y + point.ny };
+  assert.equal(props.interact(player).schoolBadge, 'classroom');
+  props.update(.3, player, point.progress, 40, 28, false);
+  assert.equal(scene.children[0].visible, false);
+  assert.equal(props.interact(player), null);
 });

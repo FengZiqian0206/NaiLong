@@ -34,11 +34,19 @@ export function createPropHud(root) {
       inventory.append(slot);
       inventory.hidden = false;
       inventory.scrollTop = inventory.scrollHeight;
-      collected.set(id, objectUrl);
+      collected.set(id, { objectUrl, slot });
+    },
+    remove(id) {
+      const item = collected.get(id);
+      if (!item) return;
+      if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
+      item.slot.remove();
+      collected.delete(id);
+      inventory.hidden = collected.size === 0;
     },
     reset() {
-      for (const url of collected.values()) {
-        if (url) URL.revokeObjectURL(url);
+      for (const { objectUrl } of collected.values()) {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
       }
       collected.clear();
       inventory.replaceChildren();

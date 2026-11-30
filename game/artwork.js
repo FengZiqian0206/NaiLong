@@ -424,8 +424,9 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
     },transitionPaint,-2);
   }
 
+  const cleanedPanels=['home/level1-pickups-clean.png','school/level2-badges-clean.png'];
   const strips=PANELS.map(panel=>{
-    const files=panel.image?[panel.index===0?'home/level1-pickups-clean.png':panel.image]:[];
+    const files=panel.image?[cleanedPanels[panel.index]??panel.image]:[];
     if(files.length && panel.index<2) files.push('level'+(panel.index+1)+'_mask.jpg');
     return {start:panel.start,end:panel.start+panel.length,files,build:(art,mask)=>buildPanel(panel,art,mask)};
   });

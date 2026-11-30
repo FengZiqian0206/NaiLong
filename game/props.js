@@ -3,6 +3,7 @@ import { WORLD, nearestPath } from './world.js?v=20261123b';
 import { PANELS, worldAt } from './scenes.js?v=20261127e';
 import { createFallingProp, stepFallingProp } from './prop-gravity.js?v=20261127e';
 import { createPropMotion, normalizeMotion } from './prop-motion.js?v=20261127e';
+import { schoolBadgeFor } from './school-badges.js?v=20261130-badges';
 
 const { ringRadius, totalLength } = WORLD;
 const reach = 3.25;
@@ -187,6 +188,12 @@ export async function createProps(scene, { scriptedIds = [], night = { value: 0 
   }
 
   function change(prop, { s, h, width, height, interactive, behavior, popupImage, popupName, requires, fallZone, motion }) {
+    if (prop.schoolBadge) {
+      interactive = true;
+      behavior = 'disappear';
+      motion = null;
+      fallZone = null;
+    }
     const rebuildFall = fallZone !== undefined || typeof interactive === 'boolean' || [s, h, width, height].some(Number.isFinite);
     const previousS = prop.s, previousH = prop.h;
     if (Number.isFinite(s)) prop.s = wrap(s);
@@ -235,7 +242,8 @@ export async function createProps(scene, { scriptedIds = [], night = { value: 0 
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = definition.asset ? .5 : .6;
-    const prop = { ...definition, scripted: scripted.has(definition.id), interactive: definition.interactive !== false,
+    const prop = { ...definition, schoolBadge: schoolBadgeFor(definition),
+      scripted: scripted.has(definition.id), interactive: definition.interactive !== false,
       behavior: behaviors.has(definition.behavior) ? definition.behavior : 'bounce', requires: [], fallZone: null,
       homeInteraction: homeInteractions.get(definition.id), texture, replacement, completed: false,
       mesh, elapsed: bounceDuration, fadeTime: null };
@@ -347,7 +355,8 @@ export async function createProps(scene, { scriptedIds = [], night = { value: 0 
       if (!target.motion && target.behavior === 'disappear') {
         target.fadeTime = 0;
         collected.add(target.id);
-        const { id, name, blob, asset } = target;
+        const { id, name, blob, asset, schoolBadge } = target;
+        if (schoolBadge) return { type: 'pickup', id, name, blob, schoolBadge };
         return { type: 'pickup', id, name, blob, url: homeAssets.get(asset)?.url };
       }
       if (!target.motion && target.behavior === 'image' && target.popupImage instanceof Blob) {

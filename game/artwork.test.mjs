@@ -73,7 +73,7 @@ test('only nearby artwork is loaded, distant strips are disposed and revisited s
   assert.equal(requests.filter(r => r.name === 'transition-1-2.jpg').length, 2);
   move(PANELS[1].start);
   await settle();
-  assert.ok(visible().includes('transition-1-2.jpg') && visible().includes('level2.png'), 'both sides of the seam render');
+  assert.ok(visible().includes('transition-1-2.jpg') && visible().includes('level2-badges-clean.png'), 'both sides of the seam render');
   move(0);
   await settle();
   assert.ok(visible().includes(home) && visible().includes(undefined), 'the closing neutral road wraps to scene 1');

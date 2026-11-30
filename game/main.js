@@ -4,19 +4,20 @@ import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgre
 import { createCameraPose, updateCameraPose, frameRouteEnds } from './camera.js?v=20261127d';
 import { setupFullscreen } from './fullscreen.js?v=20261125';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
-import { addArtwork } from './artwork.js?v=20261130-home';
+import { addArtwork } from './artwork.js?v=20261130-badges';
 import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261127b';
-import { createProps, propPoint } from './props.js?v=20261130-home';
+import { createProps, propPoint } from './props.js?v=20261130-badges';
 import { createPropEditor } from './prop-editor.js?v=20261130-paint-controls';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
-import { createPropHud } from './prop-hud.js?v=20261127c';
+import { createPropHud } from './prop-hud.js?v=20261130-badges';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
 import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261130';
 import { createSchoolDialogue } from './school-dialogue.js?v=20261130-school-ui';
+import { createSchoolBadgeBoard } from './school-badges.js?v=20261130-badges';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world');
@@ -147,6 +148,7 @@ let propsReady = false;
 void editor.ready.then(() => { propsReady = true; });
 const escort = createSchoolEscort();
 const student = createSchoolStudent(scene, escort);
+const badgeBoard = createSchoolBadgeBoard(scene);
 const schoolDialogue = createSchoolDialogue($('game'), {
   clearInput, focusGame: () => canvas.focus({ preventScroll: true }),
 });
@@ -154,6 +156,12 @@ const schoolDialogue = createSchoolDialogue($('game'), {
 function canTalkToStudent() {
   return propsReady && student.ready && !player.falling &&
     escort.canTalk(player.progress * WORLD.totalLength, Math.hypot(player.x, player.y) - WORLD.ringRadius);
+}
+
+function badgeBoardPrompt() {
+  if (propsReady && !player.falling) {
+    return badgeBoard.prompt(player.progress * WORLD.totalLength, Math.hypot(player.x, player.y) - WORLD.ringRadius);
+  }
 }
 
 function followRide(position) {
@@ -180,6 +188,7 @@ function restart() {
   homeNight.value = 0;
   propHud.reset();
   escort.reset();
+  badgeBoard.reset();
   Object.assign(cameraPose, createCameraPose(player, viewHeight));
   accumulator = 0; paused = false; finished = false; started = false; wideView = false;
   canvas.focus({ preventScroll: true });
@@ -217,6 +226,12 @@ window.addEventListener('keydown', (event) => {
       schoolDialogue.show('intro', escort.accept);
       return;
     }
+    if (badgeBoardPrompt()) {
+      const inserted = badgeBoard.place();
+      if (inserted.length) actions.interact();
+      for (const id of inserted) propHud.remove(id);
+      return;
+    }
     const interaction = player.falling || !propsReady ? null : props.interact(player);
     if (interaction?.type === 'blocked') return;
     if (interaction?.type === 'ride') {
@@ -225,7 +240,7 @@ window.addEventListener('keydown', (event) => {
     }
     actions.interact();
     if (interaction?.type === 'image') void popup.show(interaction.image);
-    if (interaction?.type === 'pickup') propHud.collect(interaction);
+    if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) propHud.collect(interaction);
   }
   else if (event.code === 'Space') {
     if (!props.ridingId) actions.requestJump();
@@ -335,13 +350,15 @@ function frame(now) {
   goal.scale.setScalar(pulse); goalCore.scale.setScalar(2 - pulse);
   goal.visible = goalCore.visible = player.lapProgress > .85;
   student.update(paused ? 0 : delta, framed.progress * WORLD.totalLength, viewWidth, viewHeight, editor.active);
+  badgeBoard.update(paused ? 0 : delta, framed.progress, viewWidth, viewHeight);
   const canInteract = propsReady && !finished && !popup.active && !schoolDialogue.active;
   const studentPrompt = canInteract && !riding && !editor.active && canTalkToStudent() ? escort.prompt : null;
+  const boardPrompt = canInteract && !riding && !editor.active ? badgeBoardPrompt() : null;
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
-    canInteract && !studentPrompt);
+    canInteract && !studentPrompt && !boardPrompt);
   homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
   updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight);
-  const prompt = studentPrompt ?? props.prompt;
+  const prompt = studentPrompt ?? boardPrompt ?? props.prompt;
   if (prompt) {
     const point = worldAt(prompt.s, prompt.h);
     promptPoint.set(point.x, point.y, 0).project(camera);
@@ -370,6 +387,7 @@ function frame(now) {
     activeProp: props.activeId, blockedProp: prompt?.blocked ?? false, riding: props.ridingId ?? null,
     animatingProp: props.animatingId, collectedProps: props.collectedIds, hazards: props.hazardStates, imagePopup: popup.active,
     schoolStudent: { stage: escort.stage, s: escort.s, direction: escort.direction, dialogue: schoolDialogue.active },
+    schoolBadges: { held: badgeBoard.held, lit: badgeBoard.lit, nearBoard: Boolean(boardPrompt) },
     homeNight: homeNight.value, homeNightActive: props.nightActive, completedProps: props.completedIds,
   });
   requestAnimationFrame(frame);
