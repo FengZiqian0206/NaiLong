@@ -19,7 +19,7 @@ export function sampleBackdrop(points, uniforms) {
       uniforms.backdrop.value = texture;
     }
     // The wash and painted strips are already drawn at this render order.
-    // Capture their composite once for both clouds before drawing any points.
+    // Capture their composite once for every cloud before drawing any points.
     uniforms.backdropSRGB.value = Number(!target && renderer.outputColorSpace === THREE.SRGBColorSpace);
     renderer.copyFramebufferToTexture(texture);
   };

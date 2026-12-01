@@ -12,8 +12,9 @@ import { createCharacter } from './character.js?v=20261201-atmosphere';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261201-weather';
 import { createWeather } from './weather.js?v=20261201-atmosphere';
-import { createBackgroundDots } from './background-dots.js?v=20261201-pigment-lift';
-import { createPlayerTrail } from './player-trail.js?v=20261201-splats';
+import { createBackgroundDots } from './background-dots.js?v=20261201-pulse';
+import { createParticlePulse } from './particle-pulse.js?v=20261201-pulse';
+import { createPlayerTrail } from './player-trail.js?v=20261201-pulse';
 import { createProps, propPoint } from './props.js?v=20261201-photo';
 import { createPropEditor } from './prop-editor.js?v=20261201-overview';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
@@ -44,7 +45,8 @@ const homeNight = { value: 0 };
 const updateRingWash = createRingWash(scene, homeNight);
 const finishThreads = createFinishThreads(scene);
 const updateWeather = createWeather(scene);
-const updateBackgroundDots = createBackgroundDots(scene, canvas);
+const particlePulse = createParticlePulse(scene);
+const updateBackgroundDots = createBackgroundDots(scene, canvas, particlePulse.uniforms);
 const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
@@ -134,7 +136,7 @@ try {
 catch(error) { $('loading').textContent = 'Scene artwork could not load. Please refresh to retry.'; throw error; }
 const hero = character.object;
 const feedback = createFeedback(scene, WORLD.radius);
-const playerTrail = createPlayerTrail(scene, WORLD.radius);
+const playerTrail = createPlayerTrail(scene, WORLD.radius, particlePulse.uniforms);
 const actions = createCharacterActions(player, character, feedback);
 const glowPalette = ['#ffc184', '#a5e8ff', '#e7a2ff', '#ff875c', '#78e4f5', '#f7b7ee']
   .map(hex => new THREE.Color(hex));
@@ -244,7 +246,7 @@ const interactionModalOpen = () => popup.active || familyPhoto.active || schoolD
 
 review=createReview({scene,root:$('game'),canvas,player,keys,clearInput,
   previewRoom, interactive:()=>!editor.active && !finished && !paused && !schoolRace.active, closeEditor(){if(editor.active)editor.toggle();},
-  snapCamera(){schoolRace.reset();started=true;paused=document.hidden;finished=false;actions.cancelJump();playerTrail.reset();resetOverview();accumulator=0;Object.assign(cameraPose,createCameraPose(player,localViewHeight));}});
+  snapCamera(){schoolRace.reset();started=true;paused=document.hidden;finished=false;actions.cancelJump();playerTrail.reset();particlePulse.reset();resetOverview();accumulator=0;Object.assign(cameraPose,createCameraPose(player,localViewHeight));}});
 syncCollisionBlocks();
 
 function canTalkToStudent() {
@@ -300,6 +302,7 @@ function restart() {
   review.reset(); resetPlayer(player); clearInput();
   actions.reset();
   playerTrail.reset();
+  particlePulse.reset();
   props.reset(player);
   homeNight.value = 0;
   propHud.reset();
@@ -336,8 +339,11 @@ window.addEventListener('keydown', (event) => {
   if (event.repeat) return;
   if (event.code === 'KeyR') return restart();
   if (event.code === 'KeyV') { requestOverview(!overviewRequested); return; }
-  if (paused || finished) return;
-  if (!playKeys.includes(event.code)) return;
+  if (paused || !playKeys.includes(event.code)) return;
+  if (event.code === 'KeyE' && !editor.active) {
+    particlePulse.trigger(player, performance.now() * .001, glowColor);
+  }
+  if (finished) return;
   started = true;
   if (event.code === 'KeyE') {
     if (editor.active || schoolRace.active) return;
@@ -492,6 +498,7 @@ function frame(now) {
   const finishGrowth = finaleTime / growthSeconds;
   finishThreads.update(finishGrowth);
   updateRingWash(framed, THREE.MathUtils.smoothstep(finishGrowth, .82, 1));
+  particlePulse.update(now * .001);
   updateBackgroundDots(framed, now * .001);
   camera.position.set(framed.x, framed.y, 100);
   camera.rotation.z = framed.angle;
@@ -587,7 +594,7 @@ function frame(now) {
   else renderer.render(scene, camera);
   if (debug) canvas.dataset.diagnostics = JSON.stringify({
     review: review.diagnostics(), x: player.x, y: player.y, grounded: player.grounded, groundId: player.groundId, jumps: player.jumps, airJumpUsed: player.airJumpUsed,
-    progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
+    progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, points: renderer.info.render.points,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
     elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: Boolean(painterly),
     overview: overviewRequested, overviewBlend, finishGrowth, weather,
@@ -598,6 +605,7 @@ function frame(now) {
     transition: Boolean(transitionAt(routePosition)), lapProgress: player.lapProgress, ringRadius: WORLD.ringRadius,
     character: character.state, glow: '#' + glowColor.getHexString(), feedback: feedback.diagnostics,
     trail: playerTrail.diagnostics,
+    particlePulse: particlePulse.diagnostics,
     activeProp: props.activeId, blockedProp: prompt?.blocked ?? false, riding: props.ridingId ?? null,
     animatingProp: props.animatingId, collectedProps: props.collectedIds, hazards: props.hazardStates, imagePopup: popup.active,
     schoolStudent: { stage: escort.stage, s: escort.s, direction: escort.direction, dialogue: schoolDialogue.active },

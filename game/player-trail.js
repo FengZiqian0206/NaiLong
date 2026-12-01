@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { createParticlePushUniforms, particlePushShader } from './particle-pulse.js?v=20261201-pulse';
 
 const capacity = 4096;
 const holdSeconds = 5;
@@ -8,7 +9,7 @@ const fullTurn = Math.PI * 2;
 const warm = new THREE.Color('#ffe8b9');
 const cool = new THREE.Color('#ddb6ff');
 
-export function createPlayerTrail(scene, radius) {
+export function createPlayerTrail(scene, radius, pulseUniforms = createParticlePushUniforms()) {
   const spacing = radius * .34;
   const geometry = new THREE.BufferGeometry();
   const attributes = {
@@ -22,6 +23,7 @@ export function createPlayerTrail(scene, radius) {
   }
   const material = new THREE.ShaderMaterial({
     uniforms: {
+      ...pulseUniforms,
       seconds: { value: 0 },
       viewportHeight: { value: 720 },
       trailHold: { value: holdSeconds },
@@ -29,6 +31,7 @@ export function createPlayerTrail(scene, radius) {
     transparent: true,
     depthWrite: false,
     vertexShader: `
+      ${particlePushShader}
       attribute vec4 life;
       attribute vec3 tint;
       attribute vec2 drift;
@@ -71,7 +74,7 @@ export function createPlayerTrail(scene, radius) {
         facet = smoothstep(.88, .97, life.w);
         vec2 screenDrift = (viewMatrix * vec4(drift, 0., 0.)).xy;
         splatAxis = vec2(screenDrift.x, -screenDrift.y) / max(.001, length(screenDrift));
-        gl_Position = projectionMatrix * viewMatrix * vec4(point, position.z, 1.);
+        gl_Position = projectionMatrix * viewMatrix * vec4(point + particlePush(point), position.z, 1.);
         gl_PointSize = clamp(diameter, 1., 14.);
       }
     `,
