@@ -1,6 +1,7 @@
 import {createReview} from './extension/runtime.js?v=20261201-pigment-lift';
 import * as THREE from '../vendor/three.module.min.js';
-import { createPainterlyPass } from './painterly-pass.js?v=20261201-atmosphere';
+import { createPainterlyPass } from './painterly-pass.js?v=20261201-ribbons';
+import { createSpaceWarp } from './space-warp.js?v=20261201-ribbons';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js?v=20261201-overview';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
@@ -9,20 +10,20 @@ import { addArtwork } from './artwork.js?v=20261201-erosion';
 import { createPigmentFlow, createRingWash } from './ring-wash.js?v=20261201-erosion';
 import { createFinishThreads } from './finish-threads.js?v=20261201-convergence';
 import { createCharacter } from './character.js?v=20261201-atmosphere';
-import { createCharacterActions } from './character-actions.js?v=20261127e';
-import { createFeedback } from './feedback.js?v=20261201-weather';
-import { createWeather } from './weather.js?v=20261201-atmosphere';
-import { createBackgroundDots } from './background-dots.js?v=20261201-erosion';
-import { createColorStreams } from './color-streams.js?v=20261201-erosion';
-import { createFallingSand } from './falling-sand.js?v=20261201-erosion';
-import { createParticlePulse } from './particle-pulse.js?v=20261201-pulse';
-import { createPlayerTrail } from './player-trail.js?v=20261201-pulse';
-import { createProps, propPoint } from './props.js?v=20261201-erosion';
+import { createCharacterActions } from './character-actions.js?v=20261201-ribbons';
+import { createFeedback } from './feedback.js?v=20261201-ribbons';
+import { createWeather } from './weather.js?v=20261201-ribbons';
+import { createBackgroundDots } from './background-dots.js?v=20261201-ribbons';
+import { createColorStreams } from './color-streams.js?v=20261201-ribbons';
+import { createFallingSand } from './falling-sand.js?v=20261201-ribbons';
+import { createParticlePulse } from './particle-pulse.js?v=20261201-ribbons';
+import { createPlayerTrail } from './player-trail.js?v=20261201-ribbons';
+import { createProps, propPoint } from './props.js?v=20261201-ribbons';
 import { createPropEditor } from './prop-editor.js?v=20261201-overview';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
-import { createPropHud } from './prop-hud.js?v=20261130-badges';
+import { createPropHud } from './prop-hud.js?v=20261201-ribbons';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
 import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261130';
@@ -61,7 +62,10 @@ const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
 const debug = parameters.has('debug');
-const painterly = debug && parameters.get('paint') === 'off' ? null : createPainterlyPass(renderer);
+const spaceWarp = createSpaceWarp();
+const painterly = createPainterlyPass(renderer, {
+  spaceWarp, paintEnabled: !(debug && parameters.get('paint') === 'off'),
+});
 const routeEnd = PANELS.at(-1).start + PANELS.at(-1).length;
 const endProgress = routeEnd / WORLD.totalLength;
 const player = createPlayer({ bounded: true });
@@ -147,7 +151,8 @@ catch(error) { $('loading').textContent = 'Scene artwork could not load. Please 
 const hero = character.object;
 const feedback = createFeedback(scene, WORLD.radius);
 const playerTrail = createPlayerTrail(scene, WORLD.radius, particlePulse.uniforms);
-const actions = createCharacterActions(player, character, feedback);
+const actions = createCharacterActions(player, character, feedback,
+  (kind, position, strength) => spaceWarp.trigger(kind, position, performance.now() * .001, strength));
 const glowPalette = ['#ffc184', '#a5e8ff', '#e7a2ff', '#ff875c', '#78e4f5', '#f7b7ee']
   .map(hex => new THREE.Color(hex));
 const glowIntensity = [.92, .78, 1.13, 1.02, .84, .86];
@@ -188,6 +193,21 @@ const popup = createPropPopup($('game'), { clearInput });
 const focusGame = () => canvas.focus({ preventScroll: true });
 const familyPhoto = createFamilyPhoto($('game'), { clearInput, focusGame });
 const propHud = createPropHud($('game'));
+const pickupPoint = new THREE.Vector3();
+
+function collectProp(interaction) {
+  const visual = props.pickupVisual(interaction.id);
+  if (!visual) return propHud.collect(interaction);
+  const { image, s, h, width, height } = visual;
+  const rect = canvas.getBoundingClientRect();
+  const corners = [[-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5]].map(([u, v]) => {
+    const point = worldAt(s + width * u, h + height * v);
+    pickupPoint.set(point.x, point.y, -1).project(camera);
+    return { x: rect.left + (pickupPoint.x + 1) * rect.width / 2,
+      y: rect.top + (1 - pickupPoint.y) * rect.height / 2 };
+  });
+  propHud.collect(interaction, { image, corners });
+}
 let propPromptVisible = false;
 let review = null;
 let authoredBlocks = [], bookPlatforms = [], bookRetryNotice = 0;
@@ -256,7 +276,7 @@ const interactionModalOpen = () => popup.active || familyPhoto.active || schoolD
 
 review=createReview({scene,root:$('game'),canvas,player,keys,clearInput,
   previewRoom, interactive:()=>!editor.active && !finished && !paused && !schoolRace.active, closeEditor(){if(editor.active)editor.toggle();},
-  snapCamera(){schoolRace.reset();started=true;paused=document.hidden;finished=false;actions.cancelJump();playerTrail.reset();particlePulse.reset();resetOverview();accumulator=0;Object.assign(cameraPose,createCameraPose(player,localViewHeight));}});
+  snapCamera(){schoolRace.reset();started=true;paused=document.hidden;finished=false;actions.cancelJump();playerTrail.reset();particlePulse.reset();spaceWarp.reset();resetOverview();accumulator=0;Object.assign(cameraPose,createCameraPose(player,localViewHeight));}});
 syncCollisionBlocks();
 
 function canTalkToStudent() {
@@ -313,6 +333,7 @@ function restart() {
   actions.reset();
   playerTrail.reset();
   particlePulse.reset();
+  spaceWarp.reset();
   props.reset(player);
   homeNight.value = 0;
   propHud.reset();
@@ -351,7 +372,9 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'KeyV') { requestOverview(!overviewRequested); return; }
   if (paused || !playKeys.includes(event.code)) return;
   if (event.code === 'KeyE' && !editor.active) {
-    particlePulse.trigger(player, performance.now() * .001, glowColor);
+    const time = performance.now() * .001;
+    particlePulse.trigger(player, time, glowColor);
+    spaceWarp.trigger('interact', player, time);
   }
   if (finished) return;
   started = true;
@@ -385,7 +408,7 @@ window.addEventListener('keydown', (event) => {
     actions.interact();
     if (interaction?.type === 'image') void popup.show(interaction.image);
     if (interaction?.type === 'family-photo') familyPhoto.show();
-    if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) propHud.collect(interaction);
+    if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) collectProp(interaction);
   }
   else if (event.code === 'Space') {
     if (review.inverted) { review.detach(); return; }
@@ -406,7 +429,7 @@ function resize() {
   const width = window.innerWidth, height = window.innerHeight;
   const nativeRatio = Math.min(window.devicePixelRatio || 1, 2);
   // Bound fullscreen GPU work on high-density displays. The DOM HUD stays at native resolution.
-  const pixelBudget = painterly ? 2_073_600 : 3_000_000;
+  const pixelBudget = painterly.paintEnabled ? 2_073_600 : 3_000_000;
   const pixelRatio = Math.min(nativeRatio, Math.sqrt(pixelBudget / (width * height)));
   if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height);
@@ -507,6 +530,7 @@ function frame(now) {
   }
   const finishGrowth = finaleTime / growthSeconds;
   const timeSeconds = now * .001;
+  spaceWarp.update(timeSeconds);
   finishThreads.update(finishGrowth);
   pigmentFlow.pigmentTime.value = timeSeconds;
   updateRingWash(framed, THREE.MathUtils.smoothstep(finishGrowth, .82, 1));
@@ -604,13 +628,12 @@ function frame(now) {
   }
   updateRouteHud(now);
   renderer.info.reset();
-  if (painterly) painterly.render(scene, camera, hero.visible ? hero.position : null, WORLD.radius);
-  else renderer.render(scene, camera);
+  painterly.render(scene, camera, hero.visible ? hero.position : null, WORLD.radius);
   if (debug) canvas.dataset.diagnostics = JSON.stringify({
     review: review.diagnostics(), x: player.x, y: player.y, grounded: player.grounded, groundId: player.groundId, jumps: player.jumps, airJumpUsed: player.airJumpUsed,
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, points: renderer.info.render.points,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
-    elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: Boolean(painterly),
+    elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: painterly.paintEnabled,
     overview: overviewRequested, overviewBlend, finishGrowth, weather,
     falling: player.falling, fallLocked: cameraPose.fallLocked, cameraLift: cameraPose.lift,
     respawns: player.respawnId, respawnScene: player.respawnScene + 1,
@@ -620,6 +643,7 @@ function frame(now) {
     character: character.state, glow: '#' + glowColor.getHexString(), feedback: feedback.diagnostics,
     trail: playerTrail.diagnostics,
     particlePulse: particlePulse.diagnostics,
+    spaceWarp: spaceWarp.diagnostics, pickupFlights: propHud.flightCount,
     activeProp: props.activeId, blockedProp: prompt?.blocked ?? false, riding: props.ridingId ?? null,
     animatingProp: props.animatingId, collectedProps: props.collectedIds, hazards: props.hazardStates, imagePopup: popup.active,
     schoolStudent: { stage: escort.stage, s: escort.s, direction: escort.direction, dialogue: schoolDialogue.active },

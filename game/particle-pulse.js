@@ -84,7 +84,7 @@ export function createParticlePulse(scene) {
   };
   const waves = addEffect(scene, 'Particle pulse waves', THREE.Mesh,
     new THREE.InstancedBufferGeometry().copy(new THREE.RingGeometry(.3, 1, 120)),
-    effectUniforms, 1.66, `
+    effectUniforms, 11, `
       ${pulseVertex}
       varying vec2 relative;
       varying vec3 sceneTint;
@@ -149,7 +149,7 @@ export function createParticlePulse(scene) {
   }
   grains.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
   const sparks = addEffect(scene, 'Particle pulse sparks', THREE.Points, grains,
-    effectUniforms, 2.4, `
+    effectUniforms, 11.1, `
       ${pulseVertex}
       uniform float viewportHeight;
       varying vec3 tint;

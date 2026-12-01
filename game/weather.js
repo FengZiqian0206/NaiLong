@@ -162,7 +162,7 @@ export function createWeather(scene) {
     `,
     fragmentShader: lightningFragment,
   }));
-  particles.renderOrder = 1.4;
+  particles.renderOrder = 10.5;
   lightning.renderOrder = 1.45;
   particles.frustumCulled = lightning.frustumCulled = false;
   particles.visible = lightning.visible = false;

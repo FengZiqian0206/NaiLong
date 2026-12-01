@@ -169,7 +169,7 @@ export function createFeedback(scene, radius) {
   ]) geometry.setAttribute(name, new THREE.BufferAttribute(array, size).setUsage(THREE.DynamicDrawUsage));
   geometry.setDrawRange(0, 0);
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false,
+    transparent: true, depthTest: false, depthWrite: false,
     vertexShader: `
       attribute vec3 tint;
       attribute float opacity, shape;
@@ -217,7 +217,7 @@ export function createFeedback(scene, radius) {
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
-  mesh.renderOrder = 2;
+  mesh.renderOrder = 10.8;
   mesh.visible = false;
   scene.add(mesh);
 

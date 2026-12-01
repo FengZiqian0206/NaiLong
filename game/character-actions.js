@@ -1,6 +1,6 @@
 import { stepPlayer } from './physics.js?v=20261127e';
 
-export function createCharacterActions(player, character, feedback) {
+export function createCharacterActions(player, character, feedback, onMotion = () => {}) {
   const stepLength = 2.4;
   const firstStepDistance = .95;
   let jumpWindup = 0;
@@ -46,7 +46,9 @@ export function createCharacterActions(player, character, feedback) {
       }
       if (player.jumps > jumps) {
         character.jump(!grounded);
-        feedback.emit(grounded ? 'jump' : 'doubleJump', player);
+        const kind = grounded ? 'jump' : 'doubleJump';
+        feedback.emit(kind, player);
+        onMotion(kind, player, 1);
       } else if (requestsJump) {
         character.cancelAnticipation();
       }
@@ -55,6 +57,7 @@ export function createCharacterActions(player, character, feedback) {
         const strength = Math.min(1, .35 + fallSpeed / 24);
         character.land(strength);
         feedback.emit('land', player, strength);
+        onMotion('land', player, strength);
       }
       if (!grounded || !player.grounded) {
         walkingDistance = 0;

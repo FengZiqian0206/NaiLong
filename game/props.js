@@ -128,19 +128,29 @@ const vertexShader = `
 
 const fragmentShader = `
   uniform sampler2D art;
-  uniform float highlight, opacity, night;
+  uniform float highlight, dissolve, night;
   uniform vec3 outlineColor;
   varying vec2 spriteUV;
   varying vec2 worldSize;
   ${outlineGLSL}
   void main() {
+    float coverage = 1.;
+    if (dissolve > 0.) {
+      vec2 uv = clamp(spriteUV, 0., 1.);
+      vec2 cells = clamp(floor(worldSize * 8.), 9., 48.);
+      vec2 cell = floor(uv * cells);
+      float grain = fract(sin(dot(cell, vec2(141.71, 37.23))) * 43758.5453);
+      float release = .69 * grain + .31 * (1. - uv.x);
+      coverage = smoothstep(dissolve - .07, dissolve + .04, release);
+      if (coverage < .005) discard;
+    }
     vec4 color = readArt(spriteUV);
     vec3 paint = sRGBTransferEOTF(vec4(clamp(color.rgb / max(color.a, .002), 0., 1.), 1.)).rgb;
     paint = mix(paint, paint * vec3(.46, .54, .79) + vec3(.009, .016, .040), night);
     float rim = outlineRim(color.a);
     float alpha = color.a + rim;
     if (alpha < .005) discard;
-    gl_FragColor = vec4((paint * color.a + outlineColor * rim) / alpha, alpha * opacity);
+    gl_FragColor = vec4((paint * color.a + outlineColor * rim) / alpha, alpha * coverage);
     #include <colorspace_fragment>
   }`;
 
@@ -252,7 +262,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
     const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { art: { value: texture }, bounds: { value: new THREE.Vector4() }, pulse: { value: 1 },
         orbitOrigin: { value: new THREE.Vector2() }, orbitTurn: { value: 0 }, night,
-        highlight: { value: 0 }, opacity: { value: 1 }, outlineColor: { value: warm } }, vertexShader, fragmentShader });
+        highlight: { value: 0 }, dissolve: { value: 0 }, outlineColor: { value: warm } }, vertexShader, fragmentShader });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = definition.asset ? .5 : .6;
@@ -395,6 +405,13 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       if ((target.motion || target.behavior === 'bounce') && target.elapsed >= bounceDuration) target.elapsed = 0;
       return null;
     },
+    pickupVisual(id) {
+      const prop = props.get(id);
+      if (!prop?.mesh.visible) return;
+      const { art, bounds, pulse } = prop.mesh.material.uniforms;
+      return { image: art.value.image, s: bounds.value.x, h: bounds.value.y,
+        width: bounds.value.z * pulse.value, height: bounds.value.w * pulse.value };
+    },
     stepRide(move, dt) {
       if (!riding) return null;
       const finished = Number.isFinite(dt) && dt > 0 && riding.travel.advance(Math.sign(move || 0), dt);
@@ -428,8 +445,8 @@ export async function createProps(scene, { isScripted = () => false, night = { v
         uniforms.bounds.value.x = pose.s;
         uniforms.bounds.value.y = pose.h;
         uniforms.orbitTurn.value = pose.turn ?? 0;
-        uniforms.pulse.value = fading ? 1 - .15 * fade : pulseScale(prop.elapsed);
-        uniforms.opacity.value = 1 - fade;
+        uniforms.pulse.value = pulseScale(prop.elapsed);
+        uniforms.dissolve.value = fade;
         uniforms.highlight.value = THREE.MathUtils.damp(uniforms.highlight.value,
           prop === active || (editing && selected === prop.id) ? 1 : 0, outlineDamping, dt);
         uniforms.outlineColor.value = editing ? editColor : warm;

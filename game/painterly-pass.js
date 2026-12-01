@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { spaceWarpFragment } from './space-warp.js?v=20261201-ribbons';
 
 // Keep reading the values saved by the former editor tab on this browser.
 function readPaintSettings() {
@@ -26,12 +27,22 @@ const fragmentShader = `
   varying vec2 sampleUV;
   varying vec2 worldPosition;
 
+  #ifdef HAS_SPACE_WARP
+  ${spaceWarpFragment}
+  #endif
+
   const vec3 lumaWeights = vec3(.2126, .7152, .0722);
   const vec3 edgeWeights = vec3(.40, .85, .40);
+  vec2 colorUV;
+
+  vec2 worldToUV(vec2 offset) {
+    return .5 * vec2(dot(offset, worldRight) / dot(worldRight, worldRight),
+      dot(offset, worldUp) / dot(worldUp, worldUp));
+  }
 
   vec3 sampleColor(vec2 offset) {
     // Work in a perceptual approximation so dark scenes keep their color edges.
-    return sqrt(max(texture2D(worldColor, sampleUV + offset).rgb, vec3(0.)));
+    return sqrt(max(texture2D(worldColor, colorUV + offset).rgb, vec3(0.)));
   }
 
   void collectSector(vec3 a, vec3 b, vec3 c, vec3 d, inout vec4 total) {
@@ -79,9 +90,7 @@ const fragmentShader = `
     // Each mark carries the pigment sampled from its body, including a little
     // overlap at the shoulders where the paint meets the next stroke.
     vec2 anchor = direction * ((mix(.34, .62, seed) - t) * size.x) - normal * (y * size.y);
-    vec2 offset = .5 * vec2(dot(anchor, worldRight) / dot(worldRight, worldRight),
-      dot(anchor, worldUp) / dot(worldUp, worldUp));
-    return Stroke(offset, body * mix(.76, 1., seed), bristle, mix(-.042, .059, seed));
+    return Stroke(worldToUV(anchor), body * mix(.76, 1., seed), bristle, mix(-.042, .059, seed));
   }
 
   vec3 layPaint(vec3 paint, vec3 original, Stroke mark, float strength) {
@@ -96,8 +105,8 @@ const fragmentShader = `
     return mix(paint, pigment, coverage * (1. - min(.72, .47 * dry)));
   }
 
-  void main() {
-    vec3 base = sampleColor(vec2(0.));
+  vec3 finishPaint(vec3 original) {
+    vec3 base = sqrt(max(original, vec3(0.)));
     // Stretch the paint strokes in a slowly varying direction. The pattern
     // follows the world, including when the camera turns around the ring.
     float grainAngle = .28 + .33 * sin(dot(worldPosition, vec2(.35, .14)));
@@ -147,14 +156,41 @@ const fragmentShader = `
       strength *= mix(.22, 1., smoothstep(2.4, 6.0, dot(offset, offset)));
     }
     paint = max(vec3(0.), mix(base, paint, strength));
+    return paint * paint;
+  }
 
-    gl_FragColor = vec4(paint * paint, 1.);
+  void main() {
+    colorUV = sampleUV;
+    vec2 split = vec2(0.);
+    #ifdef HAS_SPACE_WARP
+    if (spaceWarpCount > 0) {
+      vec4 warp = spaceWarpOffset(worldPosition);
+      float clear = playerFocus.z > 0.
+        ? smoothstep(1.65, 3.6, length(worldPosition - playerFocus.xy) / playerFocus.z) : 1.;
+      vec2 viewportEdge = min(sampleUV, 1. - sampleUV);
+      clear *= smoothstep(0., .028, min(viewportEdge.x, viewportEdge.y));
+      colorUV += worldToUV(warp.xy) * clear;
+      split = worldToUV(warp.zw) * clear;
+    }
+    #endif
+    vec3 original = texture2D(worldColor, colorUV).rgb;
+    vec3 color = original;
+    if (paintAmount > 0.) color = finishPaint(original);
+    #ifdef HAS_SPACE_WARP
+    if (dot(split, split) > 1e-10) {
+      // Split the sampled picture locally, retaining its existing lighting.
+      color.r += texture2D(worldColor, colorUV + split).r - original.r;
+      color.b += texture2D(worldColor, colorUV - split).b - original.b;
+    }
+    #endif
+    gl_FragColor = vec4(max(vec3(0.), color), 1.);
     #include <colorspace_fragment>
   }`;
 
-export function createPainterlyPass(renderer) {
+export function createPainterlyPass(renderer, { spaceWarp, paintEnabled = true } = {}) {
   const settings = readPaintSettings();
-  if (!settings.paintAmount) return null;
+  if (!paintEnabled) settings.paintAmount = 0;
+  if (!settings.paintAmount && !spaceWarp) return null;
 
   const supportsHalfFloat = renderer.extensions.has('EXT_color_buffer_float') ||
     renderer.extensions.has('EXT_color_buffer_half_float');
@@ -172,11 +208,13 @@ export function createPainterlyPass(renderer) {
     worldRight: { value: new THREE.Vector2() },
     worldUp: { value: new THREE.Vector2() },
     playerFocus: { value: new THREE.Vector3() },
+    ...spaceWarp?.uniforms,
   };
   for (const [key, value] of Object.entries(settings)) uniforms[key] = { value };
   const material = new THREE.ShaderMaterial({
     uniforms, depthTest: false, depthWrite: false, toneMapped: false,
     blending: THREE.NoBlending,
+    defines: spaceWarp ? { HAS_SPACE_WARP: 1 } : {},
     vertexShader: `
       uniform vec2 worldOrigin, worldRight, worldUp;
       varying vec2 sampleUV;
@@ -197,6 +235,7 @@ export function createPainterlyPass(renderer) {
   const screenCamera = new THREE.Camera();
 
   return {
+    paintEnabled: settings.paintAmount > 0,
     resize() {
       renderer.getDrawingBufferSize(buffer);
       const width = Math.max(1, buffer.x), height = Math.max(1, buffer.y);
@@ -204,6 +243,10 @@ export function createPainterlyPass(renderer) {
       uniforms.pixelSize.value.set(1 / width, 1 / height);
     },
     render(scene, camera, focus, radius = 0) {
+      if (!settings.paintAmount && !spaceWarp?.uniforms.spaceWarpCount.value) {
+        renderer.render(scene, camera);
+        return;
+      }
       const c = Math.cos(camera.rotation.z), s = Math.sin(camera.rotation.z);
       const halfWidth = (camera.right - camera.left) / 2, halfHeight = (camera.top - camera.bottom) / 2;
       uniforms.worldOrigin.value.set(camera.position.x, camera.position.y);

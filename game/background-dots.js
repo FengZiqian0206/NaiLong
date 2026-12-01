@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { backdropShader, sampleBackdrop } from './particle-backdrop.js?v=20261201-sand';
-import { createParticlePushUniforms, particlePushShader } from './particle-pulse.js?v=20261201-pulse';
+import { createParticlePushUniforms, particlePushShader } from './particle-pulse.js?v=20261201-ribbons';
 import { WORLD } from './world.js?v=20261123b';
 
 const smallestSpacing = .62;
@@ -16,7 +16,7 @@ function particleRandom(seed) {
 
 function addParticleLayer(scene, name, geometry, materialOptions, renderOrder) {
   const cloud = new THREE.Points(geometry, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, ...materialOptions,
+    transparent: true, depthTest: false, depthWrite: false, ...materialOptions,
   }));
   cloud.name = name;
   cloud.renderOrder = renderOrder;
@@ -106,7 +106,7 @@ function createRisingPlumes(scene, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, .26);
+  }, 10.05);
 }
 
 // A strip of world cells follows the long axis of the viewport. Each column
@@ -212,7 +212,7 @@ function createParticleGrid(scene, canvas, name, shared, pixelSpacing, padding, 
     uniforms.zoomBlend.value = blend;
   }
 
-  return { cloud, update };
+  return update;
 }
 
 function createRisingGrid(scene, canvas, shared) {
@@ -274,7 +274,7 @@ function createRisingGrid(scene, canvas, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, .24);
+  }, 10);
 }
 
 function createVortices(scene, shared) {
@@ -342,7 +342,7 @@ function createVortices(scene, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, .27);
+  }, 10.1);
 }
 
 function createForegroundPigment(scene, canvas, shared) {
@@ -404,7 +404,7 @@ function createForegroundPigment(scene, canvas, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, .58);
+  }, 10.4);
 }
 
 export function createBackgroundDots(scene, canvas, particleUniforms = createParticlePushUniforms()) {
@@ -417,17 +417,29 @@ export function createBackgroundDots(scene, canvas, particleUniforms = createPar
     ringRadius: { value: WORLD.ringRadius },
     overview: { value: 0 },
   };
-  const rising = createRisingGrid(scene, canvas, shared);
-  sampleBackdrop(rising.cloud, shared);
+  // Capture the artwork once before props, even though the particles
+  // themselves are composited over props and actors.
+  const captureGeometry = new THREE.BufferGeometry();
+  captureGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+  captureGeometry.setDrawRange(0, 0);
+  const capture = new THREE.Mesh(captureGeometry, new THREE.MeshBasicMaterial({
+    transparent: true, colorWrite: false, depthTest: false, depthWrite: false,
+  }));
+  capture.name = 'Particle backdrop capture';
+  capture.frustumCulled = false;
+  capture.renderOrder = .24;
+  sampleBackdrop(capture, shared);
+  scene.add(capture);
+  const updateRising = createRisingGrid(scene, canvas, shared);
   createRisingPlumes(scene, shared);
   createVortices(scene, shared);
-  const foreground = createForegroundPigment(scene, canvas, shared);
+  const updateForeground = createForegroundPigment(scene, canvas, shared);
 
   return (framed, timeSeconds) => {
     shared.pushPadding.value = shared.particlePulseCount.value > 0 ? pulsePadding : 0;
     shared.seconds.value = timeSeconds;
     shared.overview.value = framed.overviewBlend ?? 0;
-    rising.update(framed);
-    foreground.update(framed);
+    updateRising(framed);
+    updateForeground(framed);
   };
 }

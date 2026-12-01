@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { createParticlePushUniforms, particlePushShader } from './particle-pulse.js?v=20261201-pulse';
+import { createParticlePushUniforms, particlePushShader } from './particle-pulse.js?v=20261201-ribbons';
 
 const capacity = 4096;
 const holdSeconds = 5;
@@ -29,6 +29,7 @@ export function createPlayerTrail(scene, radius, pulseUniforms = createParticleP
       trailHold: { value: holdSeconds },
     },
     transparent: true,
+    depthTest: false,
     depthWrite: false,
     vertexShader: `
       ${particlePushShader}
@@ -102,7 +103,7 @@ export function createPlayerTrail(scene, radius, pulseUniforms = createParticleP
   });
   const mesh = new THREE.Points(geometry, material);
   mesh.frustumCulled = false;
-  mesh.renderOrder = 1.8;
+  mesh.renderOrder = 10.7;
   mesh.visible = false;
   const viewport = new THREE.Vector4();
   mesh.onBeforeRender = renderer => {
