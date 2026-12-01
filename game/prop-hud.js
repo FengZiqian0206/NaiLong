@@ -1,8 +1,10 @@
+import { createPickupFlight } from './pickup-flight.js?v=20261201-ribbons';
+
 export function createPropHud(root) {
   const doc = root.ownerDocument;
   const stylesheet = doc.createElement('link');
   stylesheet.rel = 'stylesheet';
-  stylesheet.href = new URL('./prop-hud.css?v=20261127c', import.meta.url);
+  stylesheet.href = new URL('./prop-hud.css?v=20261201-ribbons', import.meta.url);
   doc.head.append(stylesheet);
 
   const inventory = doc.createElement('ul');
@@ -19,9 +21,11 @@ export function createPropHud(root) {
   root.append(prompt);
 
   const collected = new Map();
+  const flight = createPickupFlight(root);
 
   return {
-    collect({ id, name, blob, url }) {
+    get flightCount() { return flight.count; },
+    collect({ id, name, blob, url }, source) {
       if (!id || collected.has(id) || (!(blob instanceof Blob) && !url)) return;
       const objectUrl = blob instanceof Blob ? URL.createObjectURL(blob) : null;
       const slot = doc.createElement('li');
@@ -35,16 +39,21 @@ export function createPropHud(root) {
       inventory.hidden = false;
       inventory.scrollTop = inventory.scrollHeight;
       collected.set(id, { objectUrl, slot });
+      if (flight.launch(slot, source, () => {
+        slot.classList.replace('prop-inventory-pending', 'prop-inventory-arrived');
+      })) slot.classList.add('prop-inventory-pending');
     },
     remove(id) {
       const item = collected.get(id);
       if (!item) return;
+      flight.cancel(item.slot);
       if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
       item.slot.remove();
       collected.delete(id);
       inventory.hidden = collected.size === 0;
     },
     reset() {
+      flight.clear();
       for (const { objectUrl } of collected.values()) {
         if (objectUrl) URL.revokeObjectURL(objectUrl);
       }

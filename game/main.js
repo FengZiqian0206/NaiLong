@@ -18,12 +18,12 @@ import { createColorStreams } from './color-streams.js?v=20261202-grain-vortices
 import { createFallingSand } from './falling-sand.js?v=20261202-grain-vortices';
 import { createParticlePulse } from './particle-pulse.js?v=20261201-ribbons';
 import { createPlayerTrail } from './player-trail.js?v=20261201-ribbons';
-import { createProps, propPoint } from './props.js?v=20261202-grain-vortices';
+import { createProps, propPoint } from './props.js?v=20261202-pickup-flight';
 import { createPropEditor } from './prop-editor.js?v=20261201-overview';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
-import { createPropHud } from './prop-hud.js?v=20261130-badges';
+import { createPropHud } from './prop-hud.js?v=20261201-ribbons';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
 import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261202-grain-vortices';
@@ -193,6 +193,21 @@ const popup = createPropPopup($('game'), { clearInput });
 const focusGame = () => canvas.focus({ preventScroll: true });
 const familyPhoto = createFamilyPhoto($('game'), { clearInput, focusGame });
 const propHud = createPropHud($('game'));
+const pickupPoint = new THREE.Vector3();
+
+function collectProp(interaction) {
+  const visual = props.pickupVisual(interaction.id);
+  if (!visual) return propHud.collect(interaction);
+  const { image, s, h, width, height } = visual;
+  const rect = canvas.getBoundingClientRect();
+  const corners = [[-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5]].map(([u, v]) => {
+    const point = worldAt(s + width * u, h + height * v);
+    pickupPoint.set(point.x, point.y, -1).project(camera);
+    return { x: rect.left + (pickupPoint.x + 1) * rect.width / 2,
+      y: rect.top + (1 - pickupPoint.y) * rect.height / 2 };
+  });
+  propHud.collect(interaction, { image, corners });
+}
 let propPromptVisible = false;
 let review = null;
 let authoredBlocks = [], bookPlatforms = [], bookRetryNotice = 0;
@@ -393,7 +408,7 @@ window.addEventListener('keydown', (event) => {
     actions.interact();
     if (interaction?.type === 'image') void popup.show(interaction.image);
     if (interaction?.type === 'family-photo') familyPhoto.show();
-    if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) propHud.collect(interaction);
+    if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) collectProp(interaction);
   }
   else if (event.code === 'Space') {
     if (review.inverted) { review.detach(); return; }
@@ -633,7 +648,7 @@ function frame(now) {
     character: character.state, glow: '#' + glowColor.getHexString(), feedback: feedback.diagnostics,
     trail: playerTrail.diagnostics,
     particlePulse: particlePulse.diagnostics,
-    spaceWarp: spaceWarp.diagnostics,
+    spaceWarp: spaceWarp.diagnostics, pickupFlights: propHud.flightCount,
     activeProp: props.activeId, blockedProp: prompt?.blocked ?? false, riding: props.ridingId ?? null,
     animatingProp: props.animatingId, collectedProps: props.collectedIds, hazards: props.hazardStates, imagePopup: popup.active,
     schoolStudent: { stage: escort.stage, s: escort.s, direction: escort.direction, dialogue: schoolDialogue.active },
