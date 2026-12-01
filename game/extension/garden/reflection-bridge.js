@@ -1,6 +1,6 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { PANELS, worldAt } from '../../scenes.js?v=20261127e';
-import { activateReflection, loadReflection } from './reflection-state.js';
+import { createReflectionRun } from './reflection-state.js?v=20261202-c4-manual-run';
 
 // Coordinates trace the two mirrors already painted into level6.png.
 const mirrors = [
@@ -23,8 +23,9 @@ export function createReflectionBridge(h) {
     getItem(key) { return window.localStorage.getItem(key); },
     setItem(key,value) { window.localStorage.setItem(key,value); },
   };
-  let record=loadReflection(storage);
-  let first=Number(record.stage>0), second=Number(record.stage>1), bridge=second;
+  const run=createReflectionRun(storage);
+  let record=run.state;
+  let first=0, second=0, bridge=0;
   let dirty=true, drawTime=0, successPending=false, audio=null, disposed=false;
   const layer=h.layer(bounds);
   layer.visible(false);
@@ -79,16 +80,16 @@ export function createReflectionBridge(h) {
   }
   function activate(mirror) {
     let result;
-    try { result=activateReflection(storage,mirror.key); }
+    try { result=run.activate(mirror.key); }
     catch { h.say('暂时无法保存，请稍后再试。','Could not save. Please try again.');return; }
     const previous=record.stage;
     record=result.state;
-    if(!result.awarded)return;
+    if(!result.advanced)return;
     unlockSound();
     if(previous===0)first=0;
     if(record.stage===2){second=0;bridge=0;successPending=true;}
     dirty=true;
-    h.complete(record.stage===1?'garden.reflection.first-mirror':'garden.reflection.bridge',{
+    if(result.awarded)h.complete(record.stage===1?'garden.reflection.first-mirror':'garden.reflection.bridge',{
       activity:'C4',dimension:'C',points:result.awarded,totalPoints:record.points,stage:record.stage,
     });
   }
@@ -183,7 +184,8 @@ export function createReflectionBridge(h) {
       if(successPending && bridge>=1){successPending=false;successSound();}
     },
     reset() {
-      record=loadReflection(storage);first=Number(record.stage>0);second=Number(record.stage>1);bridge=second;
+      record=run.reset();first=0;second=0;bridge=0;drawTime=0;
+      layer.ctx.clearRect(0,0,bounds.width,bounds.height);layer.dirty();
       dirty=true;successPending=false;layer.visible(false);for(const button of buttons)button.hidden=true;
     },
     dispose() {

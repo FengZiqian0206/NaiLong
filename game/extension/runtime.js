@@ -9,7 +9,7 @@ import { startRace } from './race/race.js';
 import { createDistrict } from './district/district.js?v=20261202-sandflow';
 import { createProximityGlow } from './proximity.js';
 import { createGarden } from './garden/index.js?v=20261202-sandflow';
-import { createReflectionBridge } from './garden/reflection-bridge.js?v=20261202-sandflow';
+import { createReflectionBridge } from './garden/reflection-bridge.js?v=20261202-c4-manual-run';
 
 const activities = [
   [2, 308, 532, '镜后小门'], [2, 457, 532, '探照灯'], [2, 588, 532, '镜中钥匙'],

@@ -1,4 +1,4 @@
-import {createReview} from './extension/runtime.js?v=20261202-sandflow';
+import {createReview} from './extension/runtime.js?v=20261202-sandflow-c4-manual-run';
 import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { createPainterlyPass } from './painterly-pass.js?v=20261202-surface-flow';
