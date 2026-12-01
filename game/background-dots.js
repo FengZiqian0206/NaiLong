@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { WORLD } from './world.js?v=20261123b';
 
 const cellsAcross = 128;
 const smallestSpacing = .62;
@@ -23,6 +24,7 @@ export function createBackgroundDots(scene) {
     depthWrite: false,
     uniforms: {
       seconds: { value: 0 },
+      ringRadius: { value: WORLD.ringRadius },
       spacing: { value: smallestSpacing },
       zoomBlend: { value: 0 },
       fineOrigin: { value: new THREE.Vector2() },
@@ -32,7 +34,7 @@ export function createBackgroundDots(scene) {
       mist: { value: new THREE.Color('#bcddf2') },
     },
     vertexShader: `
-      uniform float seconds, spacing, zoomBlend;
+      uniform float seconds, spacing, zoomBlend, ringRadius;
       uniform vec2 fineOrigin, coarseOrigin;
       varying float opacity, light, warmth;
 
@@ -52,11 +54,18 @@ export function createBackgroundDots(scene) {
         vec2 noise =
           sin(world.yx * .135 + vec2(.22, -.17) * seconds) +
           .43 * sin(world * .308 + vec2(-.36, .29) * seconds + seed * 3.);
-        world += noise * (.074 * stepSize);
+        world += noise * (.115 * stepSize);
 
-        float density = .78 + .22 * sin(world.x * .13 + world.y * .21);
+        float haze = .5 + .31 * sin(dot(world, vec2(.13, .18)) +
+          .8 * sin(world.y * .19 + seconds * .06)) +
+          .18 * sin(dot(world, vec2(-.24, .12)) - seconds * .09);
+        float density = mix(.54, 1.12, smoothstep(.12, .82, haze));
+        // Keep loose particles strongest beyond the pigmented illustrations.
+        float height = length(world) - ringRadius;
+        float paintedBand = smoothstep(-15., -6., height) * (1. - smoothstep(21., 39., height));
         float shade = hash(cell + seed * 18.);
-        opacity = (.14 + .20 * shade) * density * mix(1. - zoomBlend, zoomBlend, layer);
+        opacity = (.15 + .25 * shade) * density * mix(1., .40, paintedBand) *
+          mix(1. - zoomBlend, zoomBlend, layer);
         light = smoothstep(.32, .75, shade);
         warmth = .5 + .5 * sin(atan(world.x, world.y + .00001) + .63);
         gl_PointSize = 1.30 + 1.42 * seed;

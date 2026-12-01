@@ -12,7 +12,7 @@ export function createLake(h) {
   // Keep the static replacement in its own texture so the small animation
   // layer can redraw without reuploading the shoreline painting each frame.
   const patchX=LEFT-46, patchWidth=RIGHT-LEFT+87;
-  const patch = h.layer({x:patchX,y:0,width:patchWidth,height:724,z:0.016});
+  const patch = h.layer({x:patchX,y:0,width:patchWidth,height:724,z:0.016,background:true});
   const boatLeft=-92,boatTop=WATER_Y-115;
   const overlay = h.layer({x:START_X+boatLeft,y:boatTop,width:201,height:136,z:0.058,movable:true});
   const water = h.layer({x:LEFT,y:WATER_Y,width:RIGHT-LEFT+32,height:25,z:0.052,movable:true});

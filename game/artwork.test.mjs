@@ -110,11 +110,17 @@ test('overview preloads each distant illustration once and holds the ring until 
   const home = scene.children.find(mesh => mesh.material.uniforms.art?.value.name === 'level1-pickups-clean.png');
   const garden = scene.children.find(mesh => mesh.material.uniforms.art?.value.name === 'level6.png');
   const closing = scene.children.find(mesh => mesh.renderOrder === -3);
+  const pointBands = home.material.uniforms.pointBands;
+  const localSpacing = pointBands.value.x;
+  assert.ok(scene.children.every(mesh => mesh.material.uniforms.pointBands === pointBands),
+    'neighboring plates share the same point grid while dissolving together');
   update(view.progress, view, 56, 40, true, .28);
   const earlySoftness = home.material.uniforms.overviewSoftness.value;
   assert.ok(earlySoftness > 0 && earlySoftness < .35, 'the illustration starts softening during pullback');
+  assert.ok(pointBands.value.y > 0 && pointBands.value.y < 1, 'point density begins crossfading during pullback');
   update(view.progress, view, 400, 400, true, 1);
   assert.equal(closing.material.uniforms.closingAmount.value, 1);
+  assert.ok(pointBands.value.x > localSpacing * 4, 'the wide shot keeps visible dots');
   assert.ok(scene.children.every(mesh => mesh.material.uniforms.overviewSoftness.value === 1));
   assert.equal(closing.material.uniforms.closingAmount, home.material.uniforms.fadeInAmount);
   assert.equal(closing.material.uniforms.closingAmount, garden.material.uniforms.fadeOutAmount);
@@ -124,6 +130,7 @@ test('overview preloads each distant illustration once and holds the ring until 
   update(view.progress, view, 20, 24);
   assert.equal(closing.material.uniforms.closingAmount.value, 0);
   assert.equal(home.material.uniforms.overviewSoftness.value, 0, 'local artwork recovers its original sharpness');
+  assert.deepEqual(pointBands.value.toArray(), [localSpacing, 0], 'return to the same local grid');
   assert.deepEqual(scene.children.filter(mesh => mesh.visible), [home]);
   assert.ok(scene.children.length < 12, 'giving control back to the local view releases distant artwork');
 });

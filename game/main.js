@@ -1,18 +1,19 @@
-import {createReview} from './extension/runtime.js';
+import {createReview} from './extension/runtime.js?v=20261201-particles';
 import * as THREE from '../vendor/three.module.min.js';
 import { createPainterlyPass } from './painterly-pass.js?v=20261201-atmosphere';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js?v=20261201-overview';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, panelAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
-import { addArtwork } from './artwork.js?v=20261201-weather';
+import { addArtwork, createPigmentUniforms } from './artwork.js?v=20261201-particles';
 import { createRingWash } from './ring-wash.js?v=20261201-convergence';
 import { createFinishThreads } from './finish-threads.js?v=20261201-convergence';
 import { createCharacter } from './character.js?v=20261201-atmosphere';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261201-weather';
 import { createWeather } from './weather.js?v=20261201-atmosphere';
-import { createBackgroundDots } from './background-dots.js?v=20261201-atmosphere';
+import { createBackgroundDots } from './background-dots.js?v=20261201-particles';
+import { createPlayerTrail } from './player-trail.js?v=20261201-particles';
 import { createProps, propPoint } from './props.js?v=20261201-photo';
 import { createPropEditor } from './prop-editor.js?v=20261201-overview';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
@@ -40,6 +41,7 @@ renderer.info.autoReset = false;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9bb3a1');
 const homeNight = { value: 0 };
+const pigment = createPigmentUniforms();
 const updateRingWash = createRingWash(scene, homeNight);
 const finishThreads = createFinishThreads(scene);
 const updateWeather = createWeather(scene);
@@ -124,7 +126,7 @@ let updateArtwork, character, props;
 try {
   const initialWidth = localViewHeight * window.innerWidth / window.innerHeight;
   [updateArtwork, character, props] = await Promise.all([
-    addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, localViewHeight, endProgress), initialWidth, localViewHeight, { night: homeNight }),
+    addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, localViewHeight, endProgress), initialWidth, localViewHeight, { night: homeNight, pigment }),
     createCharacter(scene, WORLD.radius), createProps(scene, {
       isScripted: prop => prop.id === STUDENT_PROP_ID || isPlacedRaceRunner(prop), night: homeNight,
     }),
@@ -133,6 +135,7 @@ try {
 catch(error) { $('loading').textContent = 'Scene artwork could not load. Please refresh to retry.'; throw error; }
 const hero = character.object;
 const feedback = createFeedback(scene, WORLD.radius);
+const playerTrail = createPlayerTrail(scene, WORLD.radius);
 const actions = createCharacterActions(player, character, feedback);
 const glowPalette = ['#ffc184', '#a5e8ff', '#e7a2ff', '#ff875c', '#78e4f5', '#f7b7ee']
   .map(hex => new THREE.Color(hex));
@@ -240,9 +243,9 @@ const schoolDialogue = createSchoolDialogue($('game'), {
 });
 const interactionModalOpen = () => popup.active || familyPhoto.active || schoolDialogue.active || review.modal;
 
-review=createReview({scene,root:$('game'),canvas,player,keys,clearInput,
+review=createReview({scene,root:$('game'),canvas,player,keys,clearInput,pigment,
   previewRoom, interactive:()=>!editor.active && !finished && !paused && !schoolRace.active, closeEditor(){if(editor.active)editor.toggle();},
-  snapCamera(){schoolRace.reset();started=true;paused=document.hidden;finished=false;actions.cancelJump();resetOverview();accumulator=0;Object.assign(cameraPose,createCameraPose(player,localViewHeight));}});
+  snapCamera(){schoolRace.reset();started=true;paused=document.hidden;finished=false;actions.cancelJump();playerTrail.reset();resetOverview();accumulator=0;Object.assign(cameraPose,createCameraPose(player,localViewHeight));}});
 syncCollisionBlocks();
 
 function canTalkToStudent() {
@@ -297,6 +300,7 @@ function disembark(position) {
 function restart() {
   review.reset(); resetPlayer(player); clearInput();
   actions.reset();
+  playerTrail.reset();
   props.reset(player);
   homeNight.value = 0;
   propHud.reset();
@@ -510,6 +514,11 @@ function frame(now) {
       glowColor, glowStrength,
     });
     feedback.update(delta, { player: riding ? undefined : player, idle: character.state === 'idle' && player.grounded });
+    playerTrail.update(delta, {
+      player: hero.visible ? player : undefined,
+      moving: Math.abs(tangentSpeed) > .3,
+      color: glowColor,
+    });
   }
   arrow.position.copy(hero.position); arrow.rotation.z = hero.rotation.z;
   arrow.visible = !riding && !player.grounded;
@@ -589,6 +598,7 @@ function frame(now) {
     scene:sceneAt(routePosition)+1,sceneLength:SCENE_LENGTH,panels:PANELS.length,
     transition: Boolean(transitionAt(routePosition)), lapProgress: player.lapProgress, ringRadius: WORLD.ringRadius,
     character: character.state, glow: '#' + glowColor.getHexString(), feedback: feedback.diagnostics,
+    trail: playerTrail.diagnostics,
     activeProp: props.activeId, blockedProp: prompt?.blocked ?? false, riding: props.ridingId ?? null,
     animatingProp: props.animatingId, collectedProps: props.collectedIds, hazards: props.hazardStates, imagePopup: popup.active,
     schoolStudent: { stage: escort.stage, s: escort.s, direction: escort.direction, dialogue: schoolDialogue.active },
