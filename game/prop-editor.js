@@ -15,14 +15,6 @@ const isPickup = prop => prop?.interactive !== false && !prop?.motion && prop?.b
 const chinese = {
   'Prop editor': '物品编辑器',
   'Editing tool': '编辑工具',
-  'Paint filter': '绘画滤镜',
-  'Filter strength': '滤镜强度',
-  'Brush size': '笔触大小',
-  'Contour definition': '轮廓清晰度',
-  'Color grouping': '色块概括',
-  'Pigment grain': '颜料颗粒',
-  'Restore defaults': '恢复默认',
-  'Changes apply live and are saved in this browser.': '调整即时生效，并保存在当前浏览器。',
   'Objects': '物品',
   'Collision blocks': '碰撞块',
   'Add collision block': '添加碰撞块',
@@ -167,11 +159,11 @@ async function usePropStorage(database, mode, operation) {
 export function createPropEditor({
   root, canvas, getPoint, addProp, pickProp, editProp, removeProp, selectProp, restoreProps, clearInput,
   loadSharedProps, publishSharedProps, defaultProps = [], previewZone = () => {},
-  setCollisionBlocks = () => {}, previewCollisionBlocks = () => {}, previewMotion = () => {}, painterly,
+  setCollisionBlocks = () => {}, previewCollisionBlocks = () => {}, previewMotion = () => {},
 }) {
   const stylesheet = document.createElement('link');
   stylesheet.rel = 'stylesheet';
-  stylesheet.href = new URL('./prop-editor.css?v=20261130-paint-controls', import.meta.url);
+  stylesheet.href = new URL('./prop-editor.css?v=20261201-overview', import.meta.url);
   document.head.append(stylesheet);
 
   const panel = document.createElement('section');
@@ -189,7 +181,6 @@ export function createPropEditor({
     <div class="prop-editor-tools" role="group" data-aria="Editing tool">
       <button type="button" data-tool="objects" data-text="Objects" aria-pressed="true">Objects</button>
       <button type="button" data-tool="blocks" data-text="Collision blocks" aria-pressed="false">Collision blocks</button>
-      ${painterly ? '<button type="button" data-tool="paint" data-text="Paint filter" aria-pressed="false">Paint filter</button>' : ''}
     </div>
     <div class="prop-editor-actions">
       <button type="button" data-action="file" data-text="Add PNG">Add PNG</button>
@@ -255,17 +246,6 @@ export function createPropEditor({
     </div>
     </div>
     <div class="prop-editor-blocks" hidden></div>
-    <div class="prop-editor-paint" hidden>
-      ${painterly?.controls.map(({ key, label, min, max }) => `
-        <div class="prop-editor-properties">
-          <div>
-            <label for="paint-${key}" data-text="${label}">${label}</label>
-            <output for="paint-${key}" aria-hidden="true"></output>
-            <input type="range" id="paint-${key}" min="${min}" max="${max}" step="1">
-          </div>
-        </div>`).join('') ?? ''}
-      <button type="button" data-action="reset-paint" data-text="Restore defaults">Restore defaults</button>
-    </div>
     <p role="status" aria-live="polite">Loading saved objects…</p>`;
   root.append(panel);
   const button = (action) => panel.querySelector(`[data-action="${action}"]`);
@@ -298,28 +278,6 @@ export function createPropEditor({
   const tools = [...panel.querySelectorAll('[data-tool]')];
   const objectsPanel = panel.querySelector('.prop-editor-objects');
   const blocksPanel = panel.querySelector('.prop-editor-blocks');
-  const paintPanel = panel.querySelector('.prop-editor-paint');
-
-  if (painterly) {
-    const fields = painterly.controls.map(({ key }) => ({
-      key, input: paintPanel.querySelector(`#paint-${key}`), output: paintPanel.querySelector(`output[for="paint-${key}"]`),
-    }));
-    const showPaintValues = () => {
-      const values = painterly.getValues();
-      for (const { key, input, output } of fields) {
-        input.value = values[key];
-        output.value = `${values[key]}%`;
-      }
-    };
-    for (const { key, input, output } of fields) {
-      input.addEventListener('input', () => {
-        painterly.setValues({ [key]: input.valueAsNumber });
-        output.value = `${input.value}%`;
-      });
-    }
-    button('reset-paint').addEventListener('click', () => { painterly.reset(); showPaintValues(); });
-    showPaintValues();
-  }
 
   const definitions = new Map();
   const edits = new Map();
@@ -374,7 +332,6 @@ export function createPropEditor({
       !drawingZone && !movementTool.mode && Boolean(edits.size || savedDrafts.size) && !hasMissingImage(definitions.values());
   }
   function defaultHint() {
-    if (tool === 'paint') return 'Changes apply live and are saved in this browser.';
     if (tool === 'blocks') return collisionTool.hint();
     const movementHint = movementTool.hint();
     if (movementHint) return movementHint;
@@ -477,7 +434,6 @@ export function createPropEditor({
     }
     fileButton.disabled = !loaded || saving || placing;
     fileButton.hidden = tool === 'blocks';
-    fileButton.parentElement.hidden = tool === 'paint';
     for (const option of tools) option.disabled = saving || placing || preparingPopup;
     collisionTool.setState({ active: active && tool === 'blocks', disabled: !loaded || saving });
     movementTool.setState(active && tool === 'objects' && selection?.interactive !== false ? selection : null, !loaded || saving || placing);
@@ -715,13 +671,11 @@ export function createPropEditor({
     tool = option.dataset.tool;
     objectsPanel.hidden = tool !== 'objects';
     blocksPanel.hidden = tool !== 'blocks';
-    paintPanel.hidden = tool !== 'paint';
-    if (tool === 'paint') showPublishForm(false);
     for (const button of tools) button.setAttribute('aria-pressed', String(button === option));
     selectProp(active && tool === 'objects' ? selectedId : null);
     propagatePreview();
     syncControls();
-    setHint(tool === 'paint' ? undefined : !loaded ? 'Loading saved objects…' : loadMessage || undefined);
+    setHint(!loaded ? 'Loading saved objects…' : loadMessage || undefined);
   });
   languageButton.addEventListener('click', () => {
     locale = locale === 'zh-CN' ? 'en' : 'zh-CN';

@@ -78,3 +78,35 @@ test('only nearby artwork is loaded, distant strips are disposed and revisited s
   await settle();
   assert.ok(visible().includes(home) && visible().includes(undefined), 'the closing neutral road wraps to scene 1');
 });
+
+test('overview preloads each distant illustration once and holds the ring until local framing resumes', async t => {
+  const requests = [];
+  let finishGarden;
+  t.mock.method(THREE.TextureLoader.prototype, 'loadAsync', async url => {
+    const name = new URL(url).pathname.split('/').at(-1);
+    requests.push(name);
+    if (name === 'level6.png') await new Promise(resolve => { finishGarden = resolve; });
+    const texture = new THREE.Texture({ width: 2172, height: 724 });
+    texture.name = name;
+    return texture;
+  });
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color();
+  const view = viewAt(50);
+  const update = await addArtwork(scene, view, 20, 24);
+  const overview = update(view.progress, view, 20, 24, true);
+  assert.equal(update(view.progress, view, 20, 24, true), overview, 'reuse the in-flight overview preload');
+  await settle();
+  assert.equal(scene.children.length, 11, 'all except the delayed garden are already present');
+  finishGarden();
+  assert.equal(await overview, true);
+  assert.equal(scene.children.length, 12);
+  assert.ok(scene.children.every(mesh => mesh.visible));
+  assert.equal(requests.length, 13, 'six panels, two masks and five painted connectors');
+  assert.equal(new Set(requests).size, requests.length);
+
+  const home = scene.children.find(mesh => mesh.material.uniforms.art?.value.name === 'level1-pickups-clean.png');
+  update(view.progress, view, 20, 24);
+  assert.deepEqual(scene.children.filter(mesh => mesh.visible), [home]);
+  assert.ok(scene.children.length < 12, 'giving control back to the local view releases distant artwork');
+});

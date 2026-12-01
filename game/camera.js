@@ -75,3 +75,22 @@ export function frameRouteEnds(pose, viewWidth, viewHeight, endProgress = 1) {
   framed.progress = nearestPath(framed.x, framed.y).progress;
   return framed;
 }
+
+// Capture overviewAngle once when starting from either endpoint of the blend.
+// Holding that equivalent upright angle avoids a wrap jump while the player moves.
+export function frameWholeRing(pose, viewWidth, viewHeight, blend,
+  overviewAngle = Math.round(pose.angle / (Math.PI * 2)) * Math.PI * 2) {
+  const amount = Math.max(0, Math.min(1, blend));
+  if (amount === 0) return { ...pose, viewWidth, viewHeight, overviewBlend: 0 };
+  const eased = amount * amount * amount * (amount * (amount * 6 - 15) + 10);
+  const aspect = viewWidth / viewHeight;
+  // The illustrations end at R+34. A one-percent crop falls inside their soft
+  // exterior feather while filling the viewport's short dimension at any aspect.
+  const overviewHeight = 1.98 * (WORLD.ringRadius + 34) / Math.min(1, aspect);
+  const height = viewHeight + (overviewHeight - viewHeight) * eased;
+  return { ...pose,
+    x: amount === 1 ? 0 : pose.x * (1 - eased),
+    y: amount === 1 ? 0 : pose.y * (1 - eased),
+    angle: amount === 1 ? overviewAngle : pose.angle + (overviewAngle - pose.angle) * eased,
+    viewWidth: height * aspect, viewHeight: height, overviewBlend: eased };
+}

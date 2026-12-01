@@ -54,20 +54,7 @@
   gap: 8px;
 }
 
-.prop-editor-tools:has([data-tool="paint"]) {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .prop-editor-tools button[data-tool] { white-space: normal; }
-
-.prop-editor-paint {
-  display: grid;
-  gap: 12px;
-}
-
-.prop-editor-paint .prop-editor-properties {
-  grid-template-columns: minmax(0, 1fr);
-}
 
 .prop-editor-objects,
 .prop-editor-blocks {

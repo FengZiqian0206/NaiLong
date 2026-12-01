@@ -1,20 +1,9 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-export const paintControls = [
-  { key: 'paintAmount', label: 'Filter strength', min: 0, max: 100 },
-  { key: 'brushSize', label: 'Brush size', min: 35, max: 250 },
-  { key: 'edgeAmount', label: 'Contour definition', min: 0, max: 200 },
-  { key: 'toneAmount', label: 'Color grouping', min: 0, max: 200 },
-  { key: 'grainAmount', label: 'Pigment grain', min: 0, max: 200 },
-];
-const storageKey = 'nailong-paint-settings';
-const defaults = Object.fromEntries(paintControls.map(({ key }) => [key, key === 'paintAmount' ? 0 : 100]));
-
 const fragmentShader = `
   uniform sampler2D worldColor;
   uniform vec2 pixelSize;
-  uniform float brushScale;
-  uniform float paintAmount, brushSize, edgeAmount, toneAmount, grainAmount;
+  uniform float brushScale, strokeVisibility;
   uniform vec2 worldRight, worldUp;
   varying vec2 sampleUV;
   varying vec2 worldPosition;
@@ -82,7 +71,7 @@ const fragmentShader = `
     float difference = length((pigment - original) * edgeWeights);
     float agreement = 1. - smoothstep(.07, .30, difference);
     float coverage = mark.coverage * strength * agreement;
-    float dry = mark.tooth * min(grainAmount, 2.);
+    float dry = mark.tooth;
     float value = dot(pigment, lumaWeights);
     float readablePaint = smoothstep(.06, .29, value) * (1. - smoothstep(.85, 1.00, value));
     pigment += (mark.pigmentLoad + dry * .061) * readablePaint;
@@ -96,8 +85,8 @@ const fragmentShader = `
     float grainAngle = .28 + .33 * sin(dot(worldPosition, vec2(.35, .14)));
     vec2 along = vec2(cos(grainAngle), sin(grainAngle));
     vec2 across = vec2(-along.y, along.x);
-    vec2 brushX = along * pixelSize * brushScale * brushSize * 6.5;
-    vec2 brushY = across * pixelSize * brushScale * brushSize * 3.6;
+    vec2 brushX = along * pixelSize * brushScale * 6.5;
+    vec2 brushY = across * pixelSize * brushScale * 3.6;
     vec3 east = sampleColor(brushX), west = sampleColor(-brushX);
     vec3 north = sampleColor(brushY), south = sampleColor(-brushY);
     vec4 sectors = vec4(0.);
@@ -114,14 +103,16 @@ const fragmentShader = `
       max(length((top - bottom) * edgeWeights), 2.2 * length(detail * edgeWeights))));
     float highlight = smoothstep(.69, .96, max(base.r, max(base.g, base.b))) *
       smoothstep(.007, .06, dot(detail, lumaWeights));
-    vec3 paint = mix(base, sectors.rgb / sectors.a, mix(.86, .12, max(min(1., contour * edgeAmount), highlight)));
-    paint += clamp(detail, -.10, .10) * (.10 + .29 * contour) * edgeAmount;
-    float protect = max(clamp(contour * max(.55, edgeAmount), 0., 1.), highlight);
-    float scale = max(.45, brushSize);
-    Stroke broad = stroke(vec2(.74, .6726), vec2(2.05, .56) * scale, vec2(3.25, 8.07));
-    Stroke broken = stroke(vec2(.91, -.4146), vec2(1.05, .32) * scale, vec2(8.37, 1.52));
-    paint = layPaint(paint, base, broad, .82 * (1. - protect));
-    paint = layPaint(paint, base, broken, .48 * (1. - protect));
+    float protect = max(contour, highlight);
+    vec3 paint = mix(base, sectors.rgb / sectors.a, mix(.86, .12, protect));
+    paint += clamp(detail, -.10, .10) * (.10 + .29 * contour);
+    if (strokeVisibility > 0.) {
+      Stroke broad = stroke(vec2(.74, .6726), vec2(2.05, .56), vec2(3.25, 8.07));
+      Stroke broken = stroke(vec2(.91, -.4146), vec2(1.05, .32), vec2(8.37, 1.52));
+      float strokes = (1. - protect) * strokeVisibility;
+      paint = layPaint(paint, base, broad, .82 * strokes);
+      paint = layPaint(paint, base, broken, .48 * strokes);
+    }
 
     // Softly gather nearby values into larger masses without visible steps
     // in skies or losing the small, bright cores of lamps and particles.
@@ -129,14 +120,13 @@ const fragmentShader = `
     float band = value * 13.;
     float grouped = (floor(band) + smoothstep(.16, .84, fract(band))) / 13.;
     float mids = smoothstep(.06, .22, value) * (1. - smoothstep(.78, 1.03, value));
-    paint += (grouped - value) * mids * mix(.67, .25, contour) * toneAmount;
-    paint = max(vec3(0.), mix(base, paint, paintAmount));
+    paint = max(vec3(0.), paint + (grouped - value) * mids * mix(.67, .25, contour));
 
     gl_FragColor = vec4(paint * paint, 1.);
     #include <colorspace_fragment>
   }`;
 
-export function createPainterlyPass(renderer, onEnabledChange, preview = false) {
+export function createPainterlyPass(renderer) {
   const supportsHalfFloat = renderer.extensions.has('EXT_color_buffer_float') ||
     renderer.extensions.has('EXT_color_buffer_half_float');
   const target = new THREE.WebGLRenderTarget(1, 1, {
@@ -148,35 +138,11 @@ export function createPainterlyPass(renderer, onEnabledChange, preview = false) 
     worldColor: { value: target.texture },
     pixelSize: { value: new THREE.Vector2() },
     brushScale: { value: 1 },
+    strokeVisibility: { value: 1 },
     worldOrigin: { value: new THREE.Vector2() },
     worldRight: { value: new THREE.Vector2() },
     worldUp: { value: new THREE.Vector2() },
   };
-  const values = {};
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(storageKey)); }
-  catch { /* Use defaults when browser storage cannot be read. */ }
-  for (const { key, min, max } of paintControls) {
-    const value = preview && key === 'paintAmount' ? 100 : saved?.[key];
-    values[key] = Number.isFinite(value) ? THREE.MathUtils.clamp(value, min, max) : defaults[key];
-    uniforms[key] = { value: values[key] / 100 };
-  }
-  function setValues(changes) {
-    const wasEnabled = values.paintAmount > 0;
-    for (const { key, min, max } of paintControls) {
-      const value = changes[key];
-      if (!Number.isFinite(value)) continue;
-      values[key] = THREE.MathUtils.clamp(value, min, max);
-      uniforms[key].value = values[key] / 100;
-    }
-    try { localStorage.setItem(storageKey, JSON.stringify(values)); }
-    catch { /* Settings still apply in this tab. */ }
-    const enabled = values.paintAmount > 0;
-    if (enabled !== wasEnabled) {
-      if (!enabled) target.setSize(1, 1);
-      onEnabledChange?.();
-    }
-  }
   const material = new THREE.ShaderMaterial({
     uniforms, depthTest: false, depthWrite: false, toneMapped: false,
     blending: THREE.NoBlending,
@@ -200,11 +166,6 @@ export function createPainterlyPass(renderer, onEnabledChange, preview = false) 
   const screenCamera = new THREE.Camera();
 
   return {
-    controls: paintControls,
-    get enabled() { return values.paintAmount > 0; },
-    getValues: () => ({ ...values }),
-    setValues,
-    reset: () => setValues(defaults),
     resize() {
       renderer.getDrawingBufferSize(buffer);
       const width = Math.max(1, buffer.x), height = Math.max(1, buffer.y);
@@ -212,16 +173,14 @@ export function createPainterlyPass(renderer, onEnabledChange, preview = false) 
       uniforms.pixelSize.value.set(1 / width, 1 / height);
     },
     render(scene, camera) {
-      if (!values.paintAmount) {
-        renderer.render(scene, camera);
-        return;
-      }
       const c = Math.cos(camera.rotation.z), s = Math.sin(camera.rotation.z);
       const halfWidth = (camera.right - camera.left) / 2, halfHeight = (camera.top - camera.bottom) / 2;
       uniforms.worldOrigin.value.set(camera.position.x, camera.position.y);
       uniforms.worldRight.value.set(c * halfWidth, s * halfWidth);
       uniforms.worldUp.value.set(-s * halfHeight, c * halfHeight);
-      uniforms.brushScale.value = Math.max(.75, buffer.y / 720) * (1 - .19 * THREE.MathUtils.smoothstep(halfHeight, 14, 28));
+      const distanceFade = THREE.MathUtils.smoothstep(halfHeight, 20, 75);
+      uniforms.brushScale.value = Math.max(.75, buffer.y / 720) * (1 - .56 * distanceFade);
+      uniforms.strokeVisibility.value = 1 - distanceFade;
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
       renderer.setRenderTarget(null);

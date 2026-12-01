@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createCameraPose, updateCameraPose, frameRouteEnds } from './camera.js';
+import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js';
 import { PHYSICS } from './physics.js?v=20261127e';
 import { SPAWN, GOAL, PANELS } from './scenes.js?v=20261127e';
 import { WORLD, samplePath, nearestPath } from './world.js';
@@ -76,6 +76,57 @@ for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2, radians(179)]) {
   assert.ok(Math.abs(gravity.x) < 1e-10 && Math.abs(gravity.y + 1) < 1e-10,
     'initial camera makes local gravity point straight down');
   checkFollow(pose, player);
+}
+
+for (const aspect of [390 / 844, .25, 1, 4 / 3, 16 / 9, 21 / 9, 32 / 9]) {
+  const height = Math.max(28, 40 / aspect), width = height * aspect;
+  const local = frameRouteEnds(createCameraPose(playerAt(-2.8), height), width, height, endProgress);
+  const original = { ...local }, upright = Math.round(local.angle / (Math.PI * 2)) * Math.PI * 2;
+  const near = frameWholeRing(local, width, height, 0, upright);
+  assert.equal(near.x, local.x); assert.equal(near.y, local.y); assert.equal(near.angle, local.angle);
+  assert.equal(near.viewWidth, width); assert.equal(near.viewHeight, height);
+  const overview = frameWholeRing(local, width, height, 1, upright);
+  assert.equal(overview.x, 0); assert.equal(overview.y, 0);
+  assert.equal(overview.angle, upright, 'the completed view has one fixed upright orientation');
+  assert.ok(Math.abs(overview.viewWidth / overview.viewHeight - aspect) < 1e-12);
+  const shortSide = Math.min(overview.viewWidth, overview.viewHeight);
+  assert.ok(Math.abs(shortSide / (2 * (WORLD.ringRadius + 34)) - .99) < 1e-12,
+    'portrait and ultrawide views fill their short dimension with only a tiny feather crop');
+  assert.ok(shortSide / 2 > WORLD.ringRadius, 'the complete playable ring fits even at aspect extremes');
+  let previous = near;
+  for (let step = 1; step <= 120; step++) {
+    const framed = frameWholeRing(local, width, height, step / 120, upright);
+    assert.ok(Math.hypot(framed.x, framed.y) <= Math.hypot(previous.x, previous.y) + 1e-10);
+    assert.ok(framed.viewHeight >= previous.viewHeight, 'pullback enlarges the visible field continuously');
+    assert.ok(Math.abs(framed.angle - previous.angle) < .06, 'the view eases instead of snapping its orientation');
+    previous = framed;
+  }
+  assert.deepEqual(local, original, 'overview framing never changes the local or mounted-camera state');
+}
+// An unwrapped local angle can cross the bottom while V's animation is in
+// progress. Reusing its captured upright target must not introduce a 2pi flip.
+for (const duration of [1.3, 3]) for (const fps of [30, 60]) {
+  const first = createCameraPose(playerAt(-Math.PI + .03));
+  const upright = Math.round(first.angle / (Math.PI * 2)) * Math.PI * 2;
+  let previous = frameWholeRing(first, 48, 28, 0, upright);
+  const steps = Math.ceil(duration * fps);
+  for (let step = 1; step <= steps; step++) {
+    const fraction = step / steps;
+    const local = { ...first, angle: first.angle - fraction * .15 };
+    const framed = frameWholeRing(local, 48, 28, fraction, upright);
+    assert.ok(Math.abs(framed.angle - previous.angle) < .2, 'entry and victory stay smooth across the angular seam');
+    assert.ok(Number.isFinite(framed.x + framed.y + framed.viewWidth + framed.viewHeight));
+    previous = framed;
+  }
+  const afterLaps = { ...first, angle: first.angle - Math.PI * 4 };
+  const exitUpright = Math.round(afterLaps.angle / (Math.PI * 2)) * Math.PI * 2;
+  previous = frameWholeRing(afterLaps, 48, 28, 1, exitUpright);
+  for (let step = 1; step <= steps; step++) {
+    const framed = frameWholeRing(afterLaps, 48, 28, 1 - step / steps, exitUpright);
+    assert.ok(Math.abs(framed.angle - previous.angle) < .2, 'returning after multiple laps never spins extra turns');
+    previous = framed;
+  }
+  assert.equal(previous.angle, afterLaps.angle, 'returning to local preserves its exact unwrapped angle');
 }
 
 const seamPlayer = playerAt(radians(179)), seamPose = createCameraPose(seamPlayer);
@@ -176,6 +227,9 @@ for (const fps of [30, 60]) {
   assert.equal(ride.lift, boarded.lift, 'travel around the ring does not alter the boarding height');
   assert.equal(ride.fallLocked, false, 'a ride below the road can still be followed horizontally');
   checkFollow(ride, ridden);
+  const mounted = { ...ride };
+  frameWholeRing(ride, 48, 28, .5);
+  assert.deepEqual(ride, mounted, 'zooming to the whole ring preserves the mounted vertical lock');
   updateCameraPose(ride, playerAt(-1.2), dt);
   assert.ok(ride.lift < boarded.lift, 'normal vertical framing resumes after leaving the object');
 }

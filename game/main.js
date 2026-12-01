@@ -1,16 +1,16 @@
 import {createReview} from './extension/runtime.js';
 import * as THREE from '../vendor/three.module.min.js';
-import { createPainterlyPass } from './painterly-pass.js?v=20261130-brush';
+import { createPainterlyPass } from './painterly-pass.js?v=20261201-overview';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
-import { createCameraPose, updateCameraPose, frameRouteEnds } from './camera.js?v=20261127d';
+import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js?v=20261201-overview';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, panelAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
-import { addArtwork } from './artwork.js?v=20261130-badges';
+import { addArtwork } from './artwork.js?v=20261201-overview';
 import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261127b';
 import { createProps, propPoint } from './props.js?v=20261201-photo';
-import { createPropEditor } from './prop-editor.js?v=20261130-paint-controls';
+import { createPropEditor } from './prop-editor.js?v=20261201-overview';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
@@ -40,8 +40,7 @@ const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
 const debug = parameters.has('debug');
-const painterly = debug && parameters.get('paint') === 'off' ? null
-  : createPainterlyPass(renderer, resize, parameters.get('paint') === 'on');
+const painterly = debug && parameters.get('paint') === 'off' ? null : createPainterlyPass(renderer);
 const routeEnd = PANELS.at(-1).start + PANELS.at(-1).length;
 const endProgress = routeEnd / WORLD.totalLength;
 const player = createPlayer({ bounded: true });
@@ -63,11 +62,29 @@ if (previewRoom) {
   const point=floorPoint(s);
   Object.assign(player,point,{lapProgress:(s-SPAWN.s)/WORLD.totalLength,respawnScene:panel.index});
 }
-let viewHeight = Math.max(28, 40 * window.innerHeight / window.innerWidth);
-const cameraPose = createCameraPose(player, viewHeight);
+let localViewHeight = Math.max(28, 40 * window.innerHeight / window.innerWidth);
+const cameraPose = createCameraPose(player, localViewHeight);
 const keys = new Set();
-let paused = false, started = false, wideView = false, finished = false;
+let paused = false, started = false, finished = false;
 let last = performance.now(), accumulator = 0;
+let overviewRequested = false, overviewBlend = 0, overviewAngle = 0, overviewDuration = 1.25;
+let overviewLoad = null, overviewReady = false, overviewStarted = 0;
+
+function requestOverview(enabled, duration = 1.25) {
+  if (overviewBlend === 0 || overviewBlend === 1) {
+    const turn = Math.PI * 2;
+    overviewAngle = Math.round(cameraPose.angle / turn) * turn;
+  }
+  overviewRequested = enabled;
+  overviewDuration = duration;
+}
+
+function resetOverview() {
+  overviewRequested = false;
+  overviewBlend = 0;
+  overviewLoad = null;
+  overviewReady = false;
+}
 
 function material(color, opacity = 1) {
   return new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, side: THREE.DoubleSide });
@@ -95,9 +112,9 @@ arrow.add(new THREE.LineSegments(arrowGeometry, new THREE.LineBasicMaterial({ co
 scene.add(arrow);
 let updateArtwork, character, props;
 try {
-  const initialWidth = viewHeight * window.innerWidth / window.innerHeight;
+  const initialWidth = localViewHeight * window.innerWidth / window.innerHeight;
   [updateArtwork, character, props] = await Promise.all([
-    addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, viewHeight, endProgress), initialWidth, viewHeight, { night: homeNight }),
+    addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, localViewHeight, endProgress), initialWidth, localViewHeight, { night: homeNight }),
     createCharacter(scene, WORLD.radius), createProps(scene, {
       isScripted: prop => prop.id === STUDENT_PROP_ID || isPlacedRaceRunner(prop), night: homeNight,
     }),
@@ -162,7 +179,6 @@ const schoolBooks = createSchoolBookChallenge(blocks => {
 const updateBookArtwork = createSchoolBookArtwork(scene, schoolBooks);
 const bookStatus = $('school-book-status');
 const editor = createPropEditor({
-  painterly,
   root: $('game'), canvas, clearInput, publishSharedProps, defaultProps: props.defaults,
   previewZone: props.previewZone,
   setCollisionBlocks(blocks) {
@@ -216,7 +232,7 @@ const interactionModalOpen = () => popup.active || familyPhoto.active || schoolD
 
 review=createReview({scene,root:$('game'),canvas,player,keys,clearInput,
   previewRoom, interactive:()=>!editor.active && !finished && !paused && !schoolRace.active, closeEditor(){if(editor.active)editor.toggle();},
-  snapCamera(){schoolRace.reset();started=true;paused=document.hidden;finished=false;actions.cancelJump();accumulator=0;Object.assign(cameraPose,createCameraPose(player,viewHeight));}});
+  snapCamera(){schoolRace.reset();started=true;paused=document.hidden;finished=false;actions.cancelJump();resetOverview();accumulator=0;Object.assign(cameraPose,createCameraPose(player,localViewHeight));}});
 syncCollisionBlocks();
 
 function canTalkToStudent() {
@@ -245,7 +261,7 @@ function beginSchoolRace() {
     vx: 0, vy: 0, grounded: true, groundId: null, airJumpUsed: false, falling: false,
     lapProgress: player.lapProgress + travel - Math.round(travel),
   });
-  Object.assign(cameraPose, createCameraPose(player, viewHeight));
+  Object.assign(cameraPose, createCameraPose(player, localViewHeight));
   schoolRace.start();
   accumulator = 0;
   started = true;
@@ -279,8 +295,9 @@ function restart() {
   schoolBooks.reset();
   schoolRace.reset();
   bookRetryNotice = 0;
-  Object.assign(cameraPose, createCameraPose(player, viewHeight));
-  accumulator = 0; paused = false; finished = false; started = false; wideView = false;
+  Object.assign(cameraPose, createCameraPose(player, localViewHeight));
+  resetOverview();
+  accumulator = 0; paused = false; finished = false; started = false;
   canvas.focus({ preventScroll: true });
 }
 const playKeys = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE'];
@@ -305,7 +322,7 @@ window.addEventListener('keydown', (event) => {
   if (playKeys.includes(event.code) || ['KeyR', 'KeyV'].includes(event.code)) event.preventDefault();
   if (event.repeat) return;
   if (event.code === 'KeyR') return restart();
-  if (event.code === 'KeyV') { wideView = true; return; }
+  if (event.code === 'KeyV') { requestOverview(!overviewRequested); return; }
   if (paused || finished) return;
   if (!playKeys.includes(event.code)) return;
   started = true;
@@ -360,11 +377,11 @@ function resize() {
   const width = window.innerWidth, height = window.innerHeight;
   const nativeRatio = Math.min(window.devicePixelRatio || 1, 2);
   // Bound fullscreen GPU work on high-density displays. The DOM HUD stays at native resolution.
-  const pixelBudget = painterly?.enabled ? 2_073_600 : 3_000_000;
+  const pixelBudget = painterly ? 2_073_600 : 3_000_000;
   const pixelRatio = Math.min(nativeRatio, Math.sqrt(pixelBudget / (width * height)));
   if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height);
-  if (painterly?.enabled) painterly.resize();
+  painterly?.resize();
 }
 window.addEventListener('resize', resize);
 document.addEventListener('fullscreenchange', () => {
@@ -421,6 +438,7 @@ function frame(now) {
       }
       if (player.won) {
         finished = true; clearInput();
+        requestOverview(true, 3.2);
         break;
       }
       const raceResult = schoolRace.step(before.progress * WORLD.totalLength, player.progress * WORLD.totalLength, PHYSICS.fixedDt);
@@ -438,14 +456,21 @@ function frame(now) {
     }
   }
   const aspect = window.innerWidth / window.innerHeight;
-  const targetHeight = wideView ? Math.max(56, 78 / aspect) : Math.max(28, 40 / aspect);
+  const targetHeight = Math.max(28, 40 / aspect);
   const easing = 1 - Math.exp(-delta * 5);
-  viewHeight += (targetHeight - viewHeight) * easing;
+  localViewHeight += (targetHeight - localViewHeight) * easing;
   const riding = Boolean(props.ridingId);
-  updateCameraPose(cameraPose, player, delta, viewHeight, riding);
+  updateCameraPose(cameraPose, player, delta, localViewHeight, riding);
   const routePosition = player.progress * WORLD.totalLength;
-  const viewWidth = viewHeight * aspect;
-  const framed = frameRouteEnds(cameraPose, viewWidth, viewHeight, endProgress);
+  const localWidth = localViewHeight * aspect;
+  const localFrame = frameRouteEnds(cameraPose, localWidth, localViewHeight, endProgress);
+  // Give the distant scene textures time to load before revealing the rest of the ring.
+  const overviewLimit = overviewReady || (overviewLoad && now - overviewStarted > 1800) ? 1 : .12;
+  overviewBlend = overviewRequested
+    ? Math.min(overviewLimit, overviewBlend + delta / overviewDuration)
+    : Math.max(0, overviewBlend - delta / overviewDuration);
+  const framed = frameWholeRing(localFrame, localWidth, localViewHeight, overviewBlend, overviewAngle);
+  const { viewWidth, viewHeight } = framed;
   camera.position.set(framed.x, framed.y, 100);
   camera.rotation.z = framed.angle;
   if (camera.right !== viewWidth / 2 || camera.top !== viewHeight / 2) {
@@ -496,7 +521,18 @@ function frame(now) {
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
     canInteract && !studentPrompt && !racePrompt && !boardPrompt);
   homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
-  updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight);
+  const fullRing = overviewRequested || overviewBlend > 0;
+  const artworkReady = updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight, fullRing);
+  if (fullRing && !overviewLoad) {
+    overviewStarted = now;
+    overviewLoad = artworkReady;
+    void artworkReady.then(ready => {
+      if (overviewLoad === artworkReady) overviewReady = ready;
+    });
+  } else if (!fullRing && overviewLoad) {
+    overviewLoad = null;
+    overviewReady = false;
+  }
   const panel = panelAt(routePosition);
   const highlightOnly = panel === PANELS[2] || panel === PANELS[3];
   const prompt = highlightOnly || review.hasPrompt || review.modal ? null : (studentPrompt ?? racePrompt ?? boardPrompt ?? props.prompt);
@@ -518,7 +554,8 @@ function frame(now) {
     review: review.diagnostics(), x: player.x, y: player.y, grounded: player.grounded, groundId: player.groundId, jumps: player.jumps, airJumpUsed: player.airJumpUsed,
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
-    elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: painterly?.enabled ?? false,
+    elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: Boolean(painterly),
+    overview: overviewRequested, overviewBlend,
     falling: player.falling, fallLocked: cameraPose.fallLocked, cameraLift: cameraPose.lift,
     respawns: player.respawnId, respawnScene: player.respawnScene + 1,
     fullscreen: Boolean(document.fullscreenElement),

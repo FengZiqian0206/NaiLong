@@ -48,30 +48,32 @@ function rowAlongRoad(anchors,x) {
   }
   return anchors.at(-1)[1];
 }
+const paintMargin=.14;
 const edgePaint=`
-  vec4 continuedPaint(sampler2D art,vec2 uv,float outdoor,float garden){
-    float outside=max(-uv.y,uv.y-1.);
-    vec4 paint=texture2D(art,uv);
-    if(outside>0.){
-      float inset=.09*(1.-exp(-outside/.09));
-      vec2 point=vec2(uv.x,uv.y>1.?1.-inset:inset);
-      vec2 blur=vec2(.075*smoothstep(.025,.28,outside),0.);
-      paint=(3.*texture2D(art,point)+2.*texture2D(art,point+blur)+
-        2.*texture2D(art,point-blur)+texture2D(art,point+2.*blur)+texture2D(art,point-2.*blur))/9.;
-      // Dissolve the reflected edge into the room/sky colors before the
-      // extended area becomes large enough to look like stretched paint.
-      vec3 ceiling=mix(vec3(.115,.105,.114),vec3(.12,.24,.235),outdoor);
-      vec3 foundation=mix(vec3(.031,.047,.056),vec3(.026,.047,.085),outdoor);
-      ceiling=mix(ceiling,mix(vec3(.27,.23,.38),vec3(.27,.47,.49),outdoor),garden);
-      foundation=mix(foundation,vec3(.044,.057,.13),garden);
-      vec3 distant=uv.y>1.?ceiling:foundation;
-      paint.rgb=mix(paint.rgb,distant,smoothstep(.045,.34,outside));
-    }
-    return paint;
+  vec4 featheredPaint(sampler2D art,vec2 uv,float roadRow){
+    bool sky=uv.y>.5;
+    float inset=min(uv.y,1.-uv.y);
+    // Give the firm ground its native paint even on tall plates with a low road.
+    float inside=sky?.17:clamp(roadRow*.63,.035,.13);
+    if(inset>=inside) return texture2D(art,uv);
+
+    // Let broad, low-frequency washes replace detail before the real edge.
+    // The wash gathers colors from just inside the illustration, so no stems
+    // or brush marks are mirrored or dragged into the blank sky/foundation.
+    float signedInward=sky?-1.:1.;
+    vec2 probe=vec2(uv.x,(sky?1.:0.)+signedInward*.034);
+    vec4 wash=(2.*texture2D(art,probe,3.)+texture2D(art,probe+vec2(.034,0.),3.)+
+      texture2D(art,probe-vec2(.034,0.),3.)+texture2D(art,probe+vec2(.021,.043*signedInward),3.)+
+      texture2D(art,probe+vec2(-.021,.043*signedInward),3.))/6.;
+    float detail=smoothstep(.004,inside,inset);
+    vec4 color=mix(wash,texture2D(art,uv),detail);
+    float drift=(.011*sin(21.*uv.x)+.010*sin(49.*uv.x+1.9))*(1.-detail);
+    color.a*=smoothstep(-${paintMargin}*.76,inside,inset+drift);
+    return color;
   }`;
 const transitionPaint=`
   uniform sampler2D art;
-  uniform float overscan,garden,transitionIndex;
+  uniform float transitionIndex;
   uniform vec2 paintedEdges,imageSize;
   uniform float rampStartsAt;
   ${edgePaint}
@@ -165,12 +167,12 @@ const transitionPaint=`
   }
 
   vec4 paint(vec2 uv){
-    uv.y=uv.y*(1.+2.*overscan)-overscan;
+    uv.y=uv.y*(1.+2.*${paintMargin})-${paintMargin};
     float x=uv.x*imageSize.x;
     float relative=artworkWarp.z;
     float worldHeight=(uv.y-artworkWarp.y)*artworkWarp.w;
     uv.y+=artworkWarp.x*(1.-smoothstep(.045,.25,abs(uv.y-artworkWarp.y)));
-    vec4 color=continuedPaint(art,uv,1.,garden);
+    vec4 color=featheredPaint(art,uv,artworkWarp.y+artworkWarp.x);
     if(transitionIndex==0.) color.rgb=porchPaving(color.rgb,uv,x);
     if(transitionIndex==1.) color.rgb=fairgroundApproach(color.rgb,uv,x,relative,worldHeight);
     if(transitionIndex==2.) color.rgb=factoryApproach(color.rgb,uv,x,worldHeight);
@@ -192,8 +194,6 @@ const transitionPaint=`
       color.rgb*=mix(vec3(1.),vec3(.82,1.07,.85),right);
       color.rgb=stationApproach(color.rgb,uv,x);
     }
-    float band=smoothstep(0.,.07,uv.y)*(1.-smoothstep(.97,1.,uv.y));
-    color.a*=mix(band,1.,step(.001,overscan)*(1.-smoothstep(.73,.80,uv.x)));
     return color;
   }`;
 
@@ -313,12 +313,9 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
     const previous=TRANSITIONS[(index+PANELS.length-1)%PANELS.length];
     const next=TRANSITIONS[index];
     const artHeight=source.height*pixelScale;
-    // An edge-framed view looks farther across the curved room than a centered
-    // view. Continue its ceiling and foundation outside the painted strip.
-    const endpoint=index===0||index===PANELS.length-1;
-    const above=endpoint?62:0,below=endpoint?36:0;
-    const sourceBand={value:new THREE.Vector2(1+(above+below)/artHeight,-below/artHeight)};
-    return meshStrip(start,end,()=>[(baseline-source.height)*pixelScale-below,baseline*pixelScale+above],{
+    const margin=paintMargin*artHeight;
+    const sourceBand={value:new THREE.Vector2(1+2*paintMargin,-paintMargin)};
+    return meshStrip(start,end,()=>[(baseline-source.height)*pixelScale-margin,baseline*pixelScale+margin],{
       art:{value:art},
       mask:{value:mask??art},
       hasMask:{value:Number(Boolean(mask))},
@@ -333,10 +330,9 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
       stagger:{value:Number(staggeredPanels.has(index))},
       floorUV:{value:1-baseline/source.height},
       stationDeparture:{value:Number(index===4)},
-      garden:{value:Number(index===PANELS.length-1)},
     },`
       uniform sampler2D art,mask;
-      uniform float hasMask,fadeIn,fadeDelay,fadeOut,stagger,floorUV,stationDeparture,garden;
+      uniform float hasMask,fadeIn,fadeDelay,fadeOut,stagger,floorUV,stationDeparture;
       uniform vec2 sourceBand;
       uniform vec4 lakeMap;
       ${edgePaint}
@@ -349,7 +345,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
           float middle=clamp((x-lakeMap.z)/(lakeMap.w-lakeMap.z),0.,1.);
           sourceUV.x=(x-middle*extra)/lakeMap.y;
         }
-        vec4 color=continuedPaint(art,sourceUV,smoothstep(.46,.81,sourceUV.x),garden);
+        vec4 color=featheredPaint(art,sourceUV,floorUV);
         // Offset the dissolve slightly with height so it doesn't read as a
         // vertical stripe on textured trunks or flat painted masonry.
         float row=clamp(uv.y,0.,1.);
@@ -373,9 +369,6 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
         float elevated=smoothstep(.019,.035,uv.y-floorUV);
         float keep=elevated*hasMask*(1.-smoothstep(.15,.7,black));
         color.a*=mix(edgeFade,1.,keep);
-        float band=smoothstep(0.,.03,uv.y)*(1.-smoothstep(.98,1.,uv.y));
-        float overscan=step(1.001,sourceBand.x);
-        color.a*=mix(band,1.,overscan);
         return color;
       }`);
   }
@@ -394,7 +387,6 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
     const endRow=exit.y+exit.sy*(after.baseline-entryTop/after.pixelScale-exit.levelY);
     const leftRate=entry.sx/pixelScale,rightRate=exit.sx/after.pixelScale;
     const averageRate=(exit.x-entry.x)/length;
-    const overscan=index===0?1.65:0;
     const road=roadProfiles[index]&&[[entry.x,startRow],...roadProfiles[index],[exit.x,endRow]];
     const scenery=sceneryProfiles[index]&&[[entry.x,startRow],...sceneryProfiles[index],[exit.x,endRow]];
     return meshStrip(stripStart,stripEnd,s=>{
@@ -427,11 +419,9 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
       const roadShift=(ceiling-trackHeight-roadRow*verticalScale)/artHeight;
       const safeShift=THREE.MathUtils.clamp(roadShift,-.085,.085);
       const floor=1+(trackHeight-ceiling)/artHeight;
-      return [ceiling-(1+overscan)*artHeight,ceiling+overscan*artHeight,sourceX/width,safeShift,floor,s-end,artHeight];
+      return [ceiling-(1+paintMargin)*artHeight,ceiling+paintMargin*artHeight,sourceX/width,safeShift,floor,s-end,artHeight];
     },{
       art:{value:art},
-      overscan:{value:overscan},
-      garden:{value:Number(index===4)},
       transitionIndex:{value:index},
       imageSize:{value:new THREE.Vector2(width,height)},
       rampStartsAt:{value:-LEVEL3_ENTRY_RAMP.length-LEVEL3_ENTRY_RAMP.endBefore},
@@ -471,7 +461,9 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
 
   const colors=['#9bb3a1','#83bce9','#302238','#0b2231','#163e53','#51486e'].map(color=>new THREE.Color(color));
   const nightSky=new THREE.Color('#182845');
-  function update(progress,view,width,height,initial=false) {
+  const overviewReady=Promise.resolve(true), overviewUnavailable=Promise.resolve(false);
+  let overviewLoad=null;
+  function update(progress,view,width,height,overview=false,initial=false) {
     nightTime.value=performance.now()*.001;
     const s=progress*WORLD.totalLength;
     const arc=viewportArc(view,width,height);
@@ -480,10 +472,10 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
       let distance=(strip.start+strip.end)/2-arc.center;
       distance-=Math.round(distance/WORLD.totalLength)*WORLD.totalLength;
       const gap=Math.abs(distance)-(strip.end-strip.start)/2-arc.radius;
-      strip.visible=gap<=0;
+      strip.visible=overview||gap<=0;
       // Fetch ahead when approaching and keep a wider buffer on the way out,
       // so reversing at a seam doesn't repeatedly load the same textures.
-      strip.keep=gap<=64;
+      strip.keep=overview||gap<=64;
       if(strip.mesh) {
         strip.mesh.visible=strip.visible;
         if(!strip.keep) {
@@ -493,7 +485,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
           for(const texture of strip.textures) texture.dispose();
           strip.mesh=strip.textures=null;
         }
-      } else if(gap<=32) {
+      } else if(overview||gap<=32) {
         if(!strip.pending && (!strip.retryAt || performance.now()>=strip.retryAt)) {
           strip.pending=loadStrip(strip);
           strip.pending.then(()=>{strip.pending=null;},()=>{
@@ -512,7 +504,17 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
     }
     scene.background.lerp(nightSky,night.value);
     if(initial) return Promise.all(firstFrame);
+    if(!overview) {overviewLoad=null;return;}
+    if(overviewLoad) return overviewLoad;
+    const pending=strips.map(strip=>strip.pending).filter(Boolean);
+    if(!pending.length) return strips.every(strip=>strip.mesh)?overviewReady:overviewUnavailable;
+    const load=Promise.allSettled(pending).then(()=>{
+      if(overviewLoad===load) overviewLoad=null;
+      return strips.every(strip=>strip.mesh);
+    });
+    overviewLoad=load;
+    return load;
   }
-  await update(initialView.progress,initialView,initialWidth,initialHeight,true);
+  await update(initialView.progress,initialView,initialWidth,initialHeight,false,true);
   return update;
 }
