@@ -4,7 +4,7 @@ import {PANELS,TRANSITIONS,LEVEL3_ENTRY_RAMP,sceneAt,transitionAt,transitionTop,
 
 // Arc-length overlaps. A longer dissolve in matching scenery softens the join
 // without having to stretch the transition or repeat its landmarks.
-const closingOverlap=11;
+const closingOverlap=15;
 const edgeBlends=[[1.2,1.2],[1.2,1.65],[4.1,1.2],[3.0,2.45],[4.0,1.2],[closingOverlap,closingOverlap]];
 const staggeredPanels=new Set([2,3,4,5]);
 // Keep the illustrated curbs/steps through the first few columns of their destination.
@@ -51,12 +51,17 @@ function rowAlongRoad(anchors,x) {
 }
 const paintMargin=.14;
 const edgePaint=`
+  uniform float overviewSoftness;
+
   vec4 featheredPaint(sampler2D art,vec2 uv,float roadRow){
     bool sky=uv.y>.5;
     float inset=min(uv.y,1.-uv.y);
     // Give the firm ground its native paint even on tall plates with a low road.
-    float inside=sky?.17:clamp(roadRow*.63,.035,.13);
-    if(inset>=inside) return texture2D(art,uv);
+    float inside=(sky?.17:clamp(roadRow*.63,.035,.13))
+      +overviewSoftness*(sky?.11:.075);
+    float hazeBias=overviewSoftness*1.18;
+    vec4 picture=texture2D(art,uv,hazeBias);
+    if(inset>=inside) return picture;
 
     // Let broad, low-frequency washes replace detail before the real edge.
     // The wash gathers colors from just inside the illustration, so no stems
@@ -67,7 +72,7 @@ const edgePaint=`
       texture2D(art,probe-vec2(.034,0.),3.)+texture2D(art,probe+vec2(.021,.043*signedInward),3.)+
       texture2D(art,probe+vec2(-.021,.043*signedInward),3.))/6.;
     float detail=smoothstep(.004,inside,inset);
-    vec4 color=mix(wash,texture2D(art,uv),detail);
+    vec4 color=mix(wash,picture,detail);
     float drift=(.011*sin(21.*uv.x)+.010*sin(49.*uv.x+1.9))*(1.-detail);
     color.a*=smoothstep(-${paintMargin}*.76,inside,inset+drift);
     return color;
@@ -199,8 +204,8 @@ const transitionPaint=`
   }`;
 
 const closingPaint=`
-  uniform float closingAmount,overlap;
-  uniform vec3 garden[4],home[4];
+  uniform float closingAmount,overlap,overviewSoftness;
+  uniform vec3 garden[5],home[5];
 
   float grainSeed(vec2 cell){
     return fract(sin(dot(cell,vec2(89.1,117.7)))*43758.5453);
@@ -214,25 +219,45 @@ const closingPaint=`
   }
 
   vec4 paint(vec2 uv){
-    vec2 point=uv*vec2(12.,7.);
-    float cloud=.76*paperNoise(point)+.24*paperNoise(point*2.8+3.);
+    float height=mix(-13.,33.,uv.y);
+    vec2 point=vec2(uv.x*17.,height*.24);
+    float cloud=.72*paperNoise(point*.6)+.28*paperNoise(point*1.6+6.);
     float distance=clamp((uv.x-overlap)/(1.-2.*overlap),0.,1.);
-    float crossing=smoothstep(.03,.97,distance+(cloud-.5)*.24*sin(3.14159*distance));
-    float height=mix(-12.,30.,uv.y);
-    float fogHeight=height+(cloud-.5)*3.9;
+    float middle=sin(3.14159*distance);
+    float crossing=smoothstep(.05,.95,distance+(cloud-.5)*.28*middle);
     vec3 foundation=mix(garden[0],home[0],crossing);
-    vec3 foliage=mix(garden[1],home[1],crossing);
+    vec3 shadowLeaf=mix(garden[1],home[1],crossing);
     vec3 sky=mix(garden[2],home[2],crossing);
-    vec3 light=mix(garden[3],home[3],crossing);
-    vec3 wash=mix(foundation,foliage,smoothstep(-4.,5.,fogHeight));
-    wash=mix(wash,sky,smoothstep(7.,22.,fogHeight));
-    float reflectedLight=(1.-smoothstep(.05,3.8,abs(height+(cloud-.5)*.9)))*
-      (.55+.27*paperNoise(point*vec2(2.,.8)));
-    wash=mix(wash,light,reflectedLight)*(.83+.28*cloud);
-    float feather=smoothstep(-11.8,-3.8,fogHeight)*(1.-smoothstep(12.,29.6,fogHeight));
-    feather*=smoothstep(-12.,-10.,height)*(1.-smoothstep(28.,30.,height));
+    vec3 paving=mix(garden[3],home[3],crossing);
+    vec3 lightLeaf=mix(garden[4],home[4],crossing);
+
+    // Overlapping banks and foliage pick up both illustrations' colors.
+    float dabs=paperNoise(vec2(point.x*4.7,point.y*2.9)+cloud*2.7);
+    float shrubs=3.2+4.8*paperNoise(vec2(point.x*.88,21.))+5.2*cloud;
+    float bank=1.-smoothstep(shrubs-2.8,shrubs+2.0,height+2.6*dabs);
+    float canopy=smoothstep(16.,26.,height+7.*cloud+4.*dabs);
+    vec3 distant=sky*mix(.79,1.12,cloud);
+    vec3 foliage=mix(shadowLeaf,lightLeaf,smoothstep(.31,.85,.68*dabs+.37*cloud)*.87);
+    vec3 above=mix(distant,foliage,max(bank,canopy)*.86);
+    above=mix(above,distant,.28*middle*smoothstep(3.,18.,height));
+
+    // A thin, shaded stone surface connects the painted curbs. Break the
+    // reflection with the light through the trees so it isn't a ribbon.
+    float rock=paperNoise(point*vec2(2.5,.92)+8.);
+    float roadHeight=height+(cloud-.5)*.43*middle;
+    vec3 stone=foundation*mix(.74,1.34,rock);
+    stone=mix(stone,lightLeaf,smoothstep(.57,.92,rock)*.20);
+    vec3 wash=mix(stone,above,smoothstep(-.4,.55,roadHeight));
+    float rim=smoothstep(-1.02,-.23,roadHeight)*(1.-smoothstep(.09,.7,roadHeight));
+    vec3 surface=mix(stone,paving,mix(.42,.82,smoothstep(.22,.72,rock)));
+    wash=mix(wash,surface,rim*.94);
+
+    float fogHeight=height+(cloud-.5)*4.1;
+    float fade=smoothstep(-12.7,-4.+overviewSoftness*1.1,fogHeight)*
+      (1.-smoothstep(18.-overviewSoftness*3.5,32.9,fogHeight));
+    fade*=smoothstep(-13.,-11.5,height)*(1.-smoothstep(31.5,33.,height));
     float ends=smoothstep(0.,overlap,uv.x)*smoothstep(0.,overlap,1.-uv.x);
-    return vec4(wash,closingAmount*feather*ends);
+    return vec4(wash,closingAmount*fade*ends);
   }`;
 
 // Every artwork strip lies between two rays from the center of the ring.
@@ -295,6 +320,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
   const loader=new THREE.TextureLoader();
   const nightTime={value:0};
   const closingAmount={value:0};
+  const overviewSoftness={value:0};
   function meshStrip(start,end,column,uniforms,fragment,renderOrder=0) {
     const vertices=[],uv=[],warp=[],indices=[];
     const columns=Math.ceil((end-start)/.25);
@@ -313,7 +339,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
     geometry.setAttribute('paintWarp',new THREE.Float32BufferAttribute(warp,4));
     geometry.setIndex(indices);
     const material=new THREE.ShaderMaterial({
-      uniforms:{nightAmount:night,nightTime,nightHome:{value:0},nightBand:{value:new THREE.Vector2(1,0)},...uniforms},
+      uniforms:{nightAmount:night,nightTime,overviewSoftness,nightHome:{value:0},nightBand:{value:new THREE.Vector2(1,0)},...uniforms},
       vertexShader:`attribute vec4 paintWarp;
         varying vec2 artworkUV;
         varying vec4 artworkWarp;
@@ -418,14 +444,13 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
     const start=transition.start-(index===2?lakeApproach:0);
     const top=s=>transitionTop(transition,s);
     if(index===PANELS.length-1) {
-      // Low-frequency colors match the painted skies, rail heights and stone
-      // either side of the closing arc. The world wash remains visible through it.
+      // Match the painted skies, foliage and stone on each side of the join.
       const colors=hexes=>hexes.map(hex=>new THREE.Color(hex));
-      return meshStrip(stripStart,stripEnd,s=>[top(s)-12,top(s)+30],{
+      return meshStrip(stripStart,stripEnd,s=>[top(s)-13,top(s)+33],{
         closingAmount,
         overlap:{value:closingOverlap/(stripEnd-stripStart)},
-        garden:{value:colors(['#415375','#b29aca','#a8a1d0','#efb8ae'])},
-        home:{value:colors(['#394446','#635545','#4c5847','#ceaa87'])},
+        garden:{value:colors(['#415375','#6b648e','#9fa0d3','#f3b7ab','#c58ea8'])},
+        home:{value:colors(['#374449','#4b5545','#8a937b','#e7bc90','#9a9b5d'])},
       },closingPaint,-3);
     }
     if(!art) return neutralRoad(groundStart,end,top);
@@ -518,9 +543,10 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
   const nightSky=new THREE.Color('#182845');
   const overviewReady=Promise.resolve(true), overviewUnavailable=Promise.resolve(false);
   let overviewLoad=null;
-  function update(progress,view,width,height,overview=false,initial=false) {
+  function update(progress,view,width,height,overview=false,overviewBlend=0,initial=false) {
     nightTime.value=performance.now()*.001;
     closingAmount.value=overview?THREE.MathUtils.smoothstep(Math.min(width,height),42,76):0;
+    overviewSoftness.value=THREE.MathUtils.smoothstep(overviewBlend,.08,.9);
     const s=progress*WORLD.totalLength;
     const arc=viewportArc(view,width,height);
     const firstFrame=initial?[]:null;
@@ -571,6 +597,6 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
     overviewLoad=load;
     return load;
   }
-  await update(initialView.progress,initialView,initialWidth,initialHeight,false,true);
+  await update(initialView.progress,initialView,initialWidth,initialHeight,false,0,true);
   return update;
 }

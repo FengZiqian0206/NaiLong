@@ -5,12 +5,13 @@ import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgre
 import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js?v=20261201-overview';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, panelAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
-import { addArtwork } from './artwork.js?v=20261201-convergence';
+import { addArtwork } from './artwork.js?v=20261201-weather';
 import { createRingWash } from './ring-wash.js?v=20261201-convergence';
 import { createFinishThreads } from './finish-threads.js?v=20261201-convergence';
 import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
-import { createFeedback } from './feedback.js?v=20261127b';
+import { createFeedback } from './feedback.js?v=20261201-weather';
+import { createWeather } from './weather.js?v=20261201-weather';
 import { createProps, propPoint } from './props.js?v=20261201-photo';
 import { createPropEditor } from './prop-editor.js?v=20261201-overview';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
@@ -40,6 +41,7 @@ scene.background = new THREE.Color('#9bb3a1');
 const homeNight = { value: 0 };
 const updateRingWash = createRingWash(scene, homeNight);
 const finishThreads = createFinishThreads(scene);
+const updateWeather = createWeather(scene);
 const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
@@ -536,7 +538,7 @@ function frame(now) {
     canInteract && !studentPrompt && !racePrompt && !boardPrompt);
   homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
   const fullRing = overviewRequested || overviewBlend > 0;
-  const artworkReady = updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight, fullRing);
+  const artworkReady = updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight, fullRing, overviewBlend);
   if (fullRing && !overviewLoad) {
     overviewStarted = now;
     overviewLoad = artworkReady;
@@ -548,6 +550,13 @@ function frame(now) {
     overviewReady = false;
   }
   const panel = panelAt(routePosition);
+  const weather = updateWeather({
+    sceneIndex: panel?.index ?? null,
+    delta: paused ? 0 : delta,
+    hidden: fullRing || finished,
+    frame: framed,
+  });
+  feedback.updateThunder(weather.storm, weather.strike && !paused);
   const highlightOnly = panel === PANELS[2] || panel === PANELS[3];
   const prompt = highlightOnly || review.hasPrompt || review.modal ? null : (studentPrompt ?? racePrompt ?? boardPrompt ?? props.prompt);
   if (prompt) {
@@ -569,7 +578,7 @@ function frame(now) {
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
     elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: Boolean(painterly),
-    overview: overviewRequested, overviewBlend, finishGrowth,
+    overview: overviewRequested, overviewBlend, finishGrowth, weather,
     falling: player.falling, fallLocked: cameraPose.fallLocked, cameraLift: cameraPose.lift,
     respawns: player.respawnId, respawnScene: player.respawnScene + 1,
     fullscreen: Boolean(document.fullscreenElement),

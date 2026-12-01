@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-const loudness = { step: .38, jump: .65, doubleJump: .63, land: .76, interact: .52 };
-const durations = { step: .13, jump: .25, doubleJump: .3, land: .24, interact: .48 };
+const loudness = { step: .38, jump: .65, doubleJump: .63, land: .76, interact: .52, thunder: .56 };
+const durations = { step: .13, jump: .25, doubleJump: .3, land: .24, interact: .48, thunder: 1.85 };
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 const tau = 2 * Math.PI;
 
@@ -12,7 +12,8 @@ function synthesize(context, kind) {
   const size = Math.ceil(context.sampleRate * duration);
   const buffer = context.createBuffer(1, size, context.sampleRate);
   const samples = buffer.getChannelData(0);
-  let seed = 92137, low = 0, scrape = 0, phase = 0;
+  let seed = 92137, low = 0, scrape = 0, phase = 0, rumble = 0;
+  const thunderFilter = 1 - Math.exp(-tau * 94 / context.sampleRate);
   for (let i = 0; i < size; i++) {
     const t = i / context.sampleRate;
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -20,7 +21,13 @@ function synthesize(context, kind) {
     low += (noise - low) * .045;
     scrape += (noise - scrape) * .16;
     let wave;
-    if (kind === 'step' || kind === 'land') {
+    if (kind === 'thunder') {
+      rumble += (noise - rumble) * thunderFilter;
+      const roll = (1 - Math.exp(-t * 28)) * Math.exp(-t * 1.85);
+      const swells = .76 + .24 * Math.sin(tau * (3.2 * t + .2 * Math.sin(5 * t)));
+      wave = roll * swells * (rumble * 4.7 + (scrape - rumble) * .22)
+        + (low - rumble) * Math.exp(-t * 14) * .72;
+    } else if (kind === 'step' || kind === 'land') {
       const land = kind === 'land';
       phase += tau * ((land ? 92 : 137) + 74 * Math.exp(-t * 65)) / context.sampleRate;
       const thump = Math.sin(phase) * Math.exp(-t * (land ? 34 : 51));
@@ -72,18 +79,18 @@ function createSound() {
     gain.gain.value = loudness[kind] * strength;
     source.connect(gain);
     gain.connect(master);
-    sources.set(source, gain);
+    sources.set(source, { gain, kind });
     source.onended = () => release(source);
-    source.start();
+    source.start(context.currentTime + (kind === 'thunder' ? .19 : 0));
     counts[kind] = (counts[kind] ?? 0) + 1;
     lastAudio = kind;
   }
   function release(source) {
-    const gain = sources.get(source);
-    if (!gain) return;
+    const active = sources.get(source);
+    if (!active) return;
     sources.delete(source);
     source.disconnect();
-    gain.disconnect();
+    active.gain.disconnect();
   }
   function flush() {
     const cue = pending;
@@ -115,18 +122,20 @@ function createSound() {
       blocked = true;
     }
   }
+  function stop(kind) {
+    if (!kind || pending?.kind === kind) pending = null;
+    for (const [source, active] of sources) {
+      if (kind && active.kind !== kind) continue;
+      try { source.stop(); } catch { /* It may have ended already. */ }
+      release(source);
+    }
+  }
   return {
     unlock,
     play(kind, strength) {
       try { play(kind, strength); } catch { /* A failed audio cue cannot block controls. */ }
     },
-    reset() {
-      pending = null;
-      for (const source of sources.keys()) {
-        try { source.stop(); } catch { /* It may have ended already. */ }
-        release(source);
-      }
-    },
+    stop,
     get diagnostics() {
       return { audioState: context?.state ?? (blocked ? 'unavailable' : 'locked'),
         audioCues: { ...counts }, lastAudio };
@@ -358,11 +367,15 @@ export function createFeedback(scene, radius) {
   }
   return {
     emit, update, setGlowColor, unlock: sound.unlock,
+    updateThunder(active, strike) {
+      if (!active) sound.stop('thunder');
+      else if (strike) sound.play('thunder', 1);
+    },
     reset() {
       for (const item of slots) item.life = 0;
       trailDirection = 0;
       update(0);
-      sound.reset();
+      sound.stop();
     },
     get diagnostics() {
       return { lastCue, cues: { ...cues }, particles: live, idleParticles: idleLive, trailDirection,
