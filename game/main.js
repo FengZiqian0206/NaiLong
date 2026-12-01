@@ -1,4 +1,5 @@
 import {createReview} from './extension/runtime.js?v=20261202-sandflow';
+import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { createPainterlyPass } from './painterly-pass.js?v=20261202-surface-flow';
 import { createSpaceWarp } from './space-warp.js?v=20261202-surface-flow';
@@ -191,6 +192,7 @@ function clearInput() {
 const pointerPoint = new THREE.Vector3(), promptPoint = new THREE.Vector3();
 const popup = createPropPopup($('game'), { clearInput });
 const focusGame = () => canvas.focus({ preventScroll: true });
+const communityMusic = createCommunityMusic($('game'), { clearInput, focusGame });
 const familyPhoto = createFamilyPhoto($('game'), { clearInput, focusGame });
 const propHud = createPropHud($('game'));
 const pickupPoint = new THREE.Vector3();
@@ -272,7 +274,7 @@ const raceCountdown = $('school-race-countdown');
 const schoolDialogue = createSchoolDialogue($('game'), {
   clearInput, focusGame,
 });
-const interactionModalOpen = () => popup.active || familyPhoto.active || schoolDialogue.active || review.modal;
+const interactionModalOpen = () => popup.active || familyPhoto.active || schoolDialogue.active || communityMusic.active || review.modal;
 
 review=createReview({scene,root:$('game'),canvas,player,keys,clearInput,
   previewRoom, interactive:()=>!editor.active && !finished && !paused && !schoolRace.active, closeEditor(){if(editor.active)editor.toggle();},
@@ -399,6 +401,7 @@ window.addEventListener('keydown', (event) => {
       for (const id of inserted) propHud.remove(id);
       return;
     }
+    const musicTarget = props.activeId === MUSIC_PROP_ID;
     const interaction = player.falling || !propsReady ? null : props.interact(player);
     if (interaction?.type === 'blocked') return;
     if (interaction?.type === 'ride') {
@@ -406,7 +409,10 @@ window.addEventListener('keydown', (event) => {
       followRide(interaction);
     }
     actions.interact();
-    if (interaction?.type === 'image') void popup.show(interaction.image);
+    if (interaction?.type === 'image') {
+      if (musicTarget) communityMusic.open();
+      else void popup.show(interaction.image);
+    }
     if (interaction?.type === 'family-photo') familyPhoto.show();
     if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) collectProp(interaction);
   }
@@ -584,13 +590,15 @@ function frame(now) {
     bookStatus.textContent = bookMessage;
     bookStatus.hidden = !bookMessage;
   }
-  review.update(delta,!editor.active && !finished && !popup.active && !familyPhoto.active && !schoolDialogue.active && !schoolRace.active,!paused && !document.hidden,camera);
+  review.update(delta,!editor.active && !finished && !popup.active && !familyPhoto.active && !schoolDialogue.active && !communityMusic.active && !schoolRace.active,!paused && !document.hidden,camera);
   const canInteract = !review.hasPrompt && propsReady && !finished && !interactionModalOpen() && !schoolRace.active;
   const studentPrompt = canInteract && !riding && !editor.active && canTalkToStudent() ? escort.prompt : null;
   const racePrompt = canInteract && !riding && !editor.active ? schoolRacePrompt() : null;
   const boardPrompt = canInteract && !riding && !editor.active && !racePrompt ? badgeBoardPrompt() : null;
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
     canInteract && !studentPrompt && !racePrompt && !boardPrompt);
+  communityMusic.update({ camera, prompt: props.prompt,
+    enabled: canInteract && !paused && !editor.active && !player.falling && props.activeId === MUSIC_PROP_ID });
   const sandSources = [...props.sandEmitters, ...review.sandEmitters];
   for (const emitter of [student.sandEmitter, badgeBoard.sandEmitter, raceArtwork.sandEmitter]) {
     if (emitter) sandSources.push(emitter);
