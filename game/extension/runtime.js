@@ -8,6 +8,7 @@ import { createLake } from './lake/lake.js?v=20261201-particles';
 import { startRace } from './race/race.js';
 import { createDistrict } from './district/district.js';
 import { createProximityGlow } from './proximity.js';
+import { createGarden } from './garden/index.js';
 
 const activities = [
   [2, 308, 532, '镜后小门'], [2, 457, 532, '探照灯'], [2, 588, 532, '镜中钥匙'],
@@ -106,7 +107,7 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
   const instances=[], dynamic=new Map(), complete=new Map(), holds=new Set();
   let rail=null;
   let editorBlocks=[], modalOwner=null, hint='', timer=0, active=true;
-  let target=null, activityText='';
+  let target=null, activityText='', nativePrompt=null;
   const glow=createProximityGlow(scene);
   let currentIndex=-1, announce='';
   const hud=document.createElement('div');
@@ -119,7 +120,7 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
   const focus=()=>canvas.focus({preventScroll:true});
   const layerCache=new Map();
   function clearFocus(){
-    target=null;hint='';activityText='';glow.clear();
+    target=null;hint='';activityText='';nativePrompt=null;glow.clear();
     if(!scoreNode.hidden)scoreNode.hidden=true;
   }
 
@@ -167,7 +168,11 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
     return {root,ceiling:engage,enabled:()=>locate(panel).active,player:()=>locate(panel),
       input:()=>({move:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),e:keys.has('KeyE')}),
       layer:bounds=>paintLayer(scene,panel,bounds),
-      prompt:message=>{if(locate(panel).active && !modalOwner && !hint)hint=message;},
+      prompt(message,point){
+        if(!locate(panel).active || modalOwner || hint)return;
+        hint=message;
+        if(index===5 && point)nativePrompt={s:panel.start+point.x*panel.pixelScale,h:(panel.baseline-point.y)*panel.pixelScale+.3};
+      },
       highlight(value){if(!target && !rail && !modalOwner && locate(panel).active)target=value;},
       status(value){if(!modalOwner && locate(panel).active)activityText=value;},
       say(zh,en=''){status.textContent=zh;translation.textContent=en;announce=zh;timer=3.2;toast.hidden=false;},
@@ -195,7 +200,7 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
   function install(index) {
     if(layerCache.has(index))return;
     layerCache.set(index,true);
-    const factories=index===2?[createMirrors,createCircus,createKart,createLake]:index===3?[createDistrict]:[];
+    const factories=index===2?[createMirrors,createCircus,createKart,createLake]:index===3?[createDistrict]:index===5?[createGarden]:[];
     for(const factory of factories){
       const id=Symbol(), instance=factory(host(index,id));
       instances.push({index,id,instance});
@@ -234,6 +239,7 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
   const api={
     stepRail,detach,get inverted(){return Boolean(rail);}, get roll(){return (rail?.phase??0)*Math.PI;},
     get modal(){return modalOwner!==null;},get hold(){return holds.size>0;},get hasPrompt(){return !!(target||hint||rail);},
+    get prompt(){return nativePrompt;},
     editorBlocks(blocks){editorBlocks=blocks||[];sync();},
     interact(){
       if(!interactive() || modalOwner)return false;
@@ -241,16 +247,16 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
       for(const {instance,index} of instances)if(locate(PANELS[index]).active && instance.interact?.())return true;
       return false;
     },
-    update(dt,allow,playing){
+    update(dt,allow,playing,camera){
       active=allow;
-      hint='';target=null;activityText='';
+      hint='';target=null;activityText='';nativePrompt=null;
       const s=player.progress*WORLD.totalLength;
-      for(const idx of [2,3]){
+      for(const idx of [2,3,5]){
         const panel=PANELS[idx];
         if(s>=panel.start-20 && s<=panel.start+panel.length+20)install(idx);
       }
       const near=PANELS.find(p=>s>=p.start && s<p.start+p.length)?.index??-1;
-      if(playing){for(const {index,instance} of instances){if(near===index||index===currentIndex)instance.update?.(dt);}}
+      if(playing){for(const {index,instance} of instances){if(near===index||index===currentIndex)instance.update?.(dt,camera);}}
       currentIndex=near;
       const blocked=Boolean(modalOwner)||!allow;
       if(select && select.disabled!==blocked)select.disabled=blocked;

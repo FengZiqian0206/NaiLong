@@ -1,4 +1,4 @@
-import {createReview} from './extension/runtime.js?v=20261201-pigment-lift';
+import {createReview} from './extension/runtime.js?v=20261202-garden-h4';
 import * as THREE from '../vendor/three.module.min.js';
 import { createPainterlyPass } from './painterly-pass.js?v=20261202-surface-flow';
 import { createSpaceWarp } from './space-warp.js?v=20261202-surface-flow';
@@ -612,7 +612,8 @@ function frame(now) {
   });
   feedback.updateThunder(weather.storm, weather.strike && !paused);
   const highlightOnly = panel === PANELS[2] || panel === PANELS[3];
-  const prompt = highlightOnly || review.hasPrompt || review.modal ? null : (studentPrompt ?? racePrompt ?? boardPrompt ?? props.prompt);
+  const gardenPrompt = panel === PANELS[5] ? review.prompt : null;
+  const prompt = highlightOnly || review.modal ? null : (gardenPrompt ?? (review.hasPrompt ? null : (studentPrompt ?? racePrompt ?? boardPrompt ?? props.prompt)));
   if (prompt) {
     const point = worldAt(prompt.s, prompt.h);
     promptPoint.set(point.x, point.y, 0).project(camera);
