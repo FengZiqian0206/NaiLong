@@ -26,6 +26,7 @@ export function createGarden(h) {
   const params=new URLSearchParams(location.search);
   let requested=params.has('debug') ? params.get('courtyard') : null;
   return {
+    sandTargets:[sign],
     interact() { if(!inReach() || courtyard.active)return false; courtyard.open(); return true; },
     update(dt,camera) {
       if(requested && h.enabled()){

@@ -2,14 +2,14 @@ import {addSceneList} from './editor-list.js';
 import * as THREE from '../../vendor/three.module.min.js';
 import { PANELS, worldAt, setCustomColliders, SPAWN } from '../scenes.js?v=20261127e';
 import { WORLD } from '../world.js?v=20261123b';
-import { createMirrors } from './mirrors/index.js';
-import { createCircus } from './circus/index.js';
-import { createLake } from './lake/lake.js?v=20261201-particles';
+import { createMirrors } from './mirrors/index.js?v=20261202-sandflow';
+import { createCircus } from './circus/index.js?v=20261202-sandflow';
+import { createLake } from './lake/lake.js?v=20261202-sandflow';
 import { startRace } from './race/race.js';
-import { createDistrict } from './district/district.js';
+import { createDistrict } from './district/district.js?v=20261202-sandflow';
 import { createProximityGlow } from './proximity.js';
-import { createGarden } from './garden/index.js';
-import { createReflectionBridge } from './garden/reflection-bridge.js';
+import { createGarden } from './garden/index.js?v=20261202-sandflow';
+import { createReflectionBridge } from './garden/reflection-bridge.js?v=20261202-sandflow';
 
 const activities = [
   [2, 308, 532, '镜后小门'], [2, 457, 532, '探照灯'], [2, 588, 532, '镜中钥匙'],
@@ -45,11 +45,11 @@ function paintLayer(scene, panel, bounds) {
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.setIndex(indices);
   const mat=new THREE.MeshBasicMaterial({
-    map,transparent:true,side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false,toneMapped:false,
+    map,transparent:true,side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false,depthTest:!bounds.effect,toneMapped:false,
   });
   const mesh=new THREE.Mesh(geo,mat);
   // The shoreline belongs to the background sampled by the rising particles.
-  mesh.renderOrder=bounds.background ? .22 : 1.15 + Math.max(-.1,Math.min(.9,z));
+  mesh.renderOrder=bounds.background ? .22 : bounds.effect ? 10.5 + .1*z : 1.15 + Math.max(-.1,Math.min(.9,z));
   scene.add(mesh);
   // A vertical shift in painted pixels follows the local normal around the ring.
   // Keep both rows of vertices on the GPU, including on the bobbing ferry.
@@ -93,6 +93,8 @@ function createKart(h) {
   const inReach=()=>{const p=h.player();return p.active && Math.abs(p.x-1197)<72 && Math.abs(p.feet-532)<44;};
   const leave=()=>{close=null;h.modal(false)};
   return {
+    // The painted arch has two narrow feet with an open driveway between them.
+    sandTargets:[4,151].map((offset,i)=>({id:gate.id+'-'+i,x:gate.x+offset,y:gate.y+187,width:13,height:4})),
     update(){if(!close && inReach())h.highlight(gate);},
     interact(){
       if(close || !inReach())return false;
@@ -106,6 +108,7 @@ function createKart(h) {
 
 export function createReview({scene,root,canvas,player,keys,clearInput,snapCamera,interactive,closeEditor,previewRoom}) {
   const instances=[], dynamic=new Map(), complete=new Map(), holds=new Set();
+  const sandEmitters=[], sandByTarget=new WeakMap();
   let rail=null;
   let editorBlocks=[], modalOwner=null, hint='', timer=0, active=true;
   let target=null, activityText='', nativePrompt=null;
@@ -241,6 +244,24 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
     stepRail,detach,get inverted(){return Boolean(rail);}, get roll(){return (rail?.phase??0)*Math.PI;},
     get modal(){return modalOwner!==null;},get hold(){return holds.size>0;},get hasPrompt(){return !!(target||hint||rail);},
     get prompt(){return nativePrompt;},
+    get sandEmitters(){
+      sandEmitters.length=0;
+      for(const {index,instance} of instances){
+        const panel=PANELS[index],scale=panel.pixelScale;
+        for(const target of instance.sandTargets??[]){
+          const s=panel.start+(target.x+target.width/2)*scale;
+          const h=(panel.baseline-target.y-target.height)*scale;
+          let source=sandByTarget.get(target);
+          if(!source || source.s!==s || source.h!==h){
+            const width=target.width*scale*(1+h/WORLD.ringRadius);
+            source={...worldAt(s,h),id:target.id,width:width*.82,reach:Math.min(6,2.2+.45*width)};
+            sandByTarget.set(target,source);
+          }
+          sandEmitters.push(source);
+        }
+      }
+      return sandEmitters;
+    },
     editorBlocks(blocks){editorBlocks=blocks||[];sync();},
     interact(){
       if(!interactive() || modalOwner)return false;

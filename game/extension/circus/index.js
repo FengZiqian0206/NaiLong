@@ -125,6 +125,7 @@ export function createCircus(h) {
     return p.active && p.feet >= 464 && p.feet <= 560 && Math.abs(p.x - middle) <= 158;
   }
   return {
+    sandTargets:[curtainTarget],
     update() {
       const player = h.player();
       if (state === 'show' || state === 'choice') return;

@@ -71,6 +71,7 @@ export function createSchoolStudent(scene, escort) {
   mesh.visible = false;
   scene.add(mesh);
 
+  const sandEmitter = { id: 'school:student', width: mesh.scale.x * .84 };
   let sprites, loading = false, retryAt = 0, phase = 0;
   async function loadSprites() {
     loading = true;
@@ -89,6 +90,7 @@ export function createSchoolStudent(scene, escort) {
 
   return {
     get ready() { return Boolean(sprites); },
+    get sandEmitter() { return mesh.visible ? sandEmitter : null; },
     update(dt, cameraS, viewWidth, viewHeight, editing) {
       const distance = escort.s - cameraS;
       const gap = Math.abs(distance - Math.round(distance / WORLD.totalLength) * WORLD.totalLength);
@@ -101,6 +103,10 @@ export function createSchoolStudent(scene, escort) {
       const point = worldAt(escort.s, ground + spriteHeight / 2 + .07 * Math.abs(Math.sin(phase)));
       mesh.position.set(point.x, point.y, -1);
       mesh.rotation.z = -escort.s / WORLD.ringRadius;
+      sandEmitter.x = point.x - point.nx * spriteHeight * .48;
+      sandEmitter.y = point.y - point.ny * spriteHeight * .48;
+      sandEmitter.nx = point.nx;
+      sandEmitter.ny = point.ny;
       material.map = sprites[escort.direction + 1];
     },
   };

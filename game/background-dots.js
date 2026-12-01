@@ -16,7 +16,7 @@ function particleRandom(seed) {
 
 function addParticleLayer(scene, name, geometry, materialOptions, renderOrder) {
   const cloud = new THREE.Points(geometry, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, ...materialOptions,
+    transparent: true, depthTest: false, depthWrite: false, ...materialOptions,
   }));
   cloud.name = name;
   cloud.renderOrder = renderOrder;
@@ -76,7 +76,7 @@ function createRisingPlumes(scene, shared) {
 
         float ribbon = .5 + .5 * sin(angle * 24. + depth * 9. + .82 * curl - age * 2.2);
         float pocket = .5 + .5 * sin(angle * 9. - depth * 12. + .38 * sin(seconds * .16 + angle * 20.));
-        float density = mix(.20, 1., pow(ribbon, 3.4) * (.56 + .44 * pocket));
+        float density = mix(.26, .96, ribbon * ribbon * (.56 + .44 * pocket));
         float life = smoothstep(.01, .23, age) * (1. - smoothstep(.63, .99, age));
         float height = source + lift;
         float aboveRoad = .43 + .57 * smoothstep(1., 10., height);
@@ -106,7 +106,7 @@ function createRisingPlumes(scene, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, .26);
+  }, 10.05);
 }
 
 // A strip of world cells follows the long axis of the viewport. Each column
@@ -173,10 +173,14 @@ function createParticleGrid(scene, canvas, name, shared, pixelSpacing, padding, 
     fineCount: { value: 0 },
     padding: { value: padding },
   };
-  const cloud = addParticleLayer(scene, name, geometry, { uniforms, ...material }, order);
+  addParticleLayer(scene, name, geometry, { uniforms, ...material }, order);
 
   function update({ x, y, viewWidth, viewHeight, angle = 0 }) {
-    const targetSpacing = pixelSpacing * viewWidth / (canvas?.width || 1280);
+    const canvasWidth = canvas?.width || 1280;
+    const pixelCount = canvasWidth * (canvas?.height || 720);
+    // Ease the density increase on larger buffers, where both zoom levels can overlap.
+    const resolutionScale = 1 + .165 * THREE.MathUtils.smoothstep(pixelCount, 1_180_000, 2_000_000);
+    const targetSpacing = pixelSpacing * resolutionScale * viewWidth / canvasWidth;
     const zoom = 2 * Math.log2(targetSpacing / smallestSpacing);
     const level = Math.floor(zoom);
     const spacing = smallestSpacing * 2 ** (level / 2);
@@ -212,11 +216,11 @@ function createParticleGrid(scene, canvas, name, shared, pixelSpacing, padding, 
     uniforms.zoomBlend.value = blend;
   }
 
-  return { cloud, update };
+  return update;
 }
 
 function createRisingGrid(scene, canvas, shared) {
-  return createParticleGrid(scene, canvas, 'Rising particles', shared, 3.24, 23, {
+  return createParticleGrid(scene, canvas, 'Rising particles', shared, 2.55, 23, {
     vertexShader: `
       ${backdropShader}
       ${gridShader}
@@ -259,7 +263,7 @@ function createRisingGrid(scene, canvas, shared) {
         float gain = max(1.16, mix(.38, .72, shade) / max(.07, brightestChannel));
         vec3 lit = pigment * gain + .024;
         tint = seed < .29 ? pigment * mix(.38, .72, shade) : lit;
-        gl_PointSize = mix(1.45, 3.05, shade * shade);
+        gl_PointSize = mix(1.30, 2.88, shade * shade);
         world += particlePush(world);
         gl_Position = projectWorld(world, -1.6);
       }
@@ -274,12 +278,12 @@ function createRisingGrid(scene, canvas, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, .24);
+  }, 10);
 }
 
 function createVortices(scene, shared) {
-  const vortexCount = 24;
-  const grainsPerVortex = 640;
+  const vortexCount = 30;
+  const grainsPerVortex = 880;
   const seeds = new Float32Array(vortexCount * grainsPerVortex * 3);
   const random = particleRandom(27947);
   for (let i = 0; i < seeds.length; i += 3) {
@@ -301,33 +305,34 @@ function createVortices(scene, shared) {
       void main() {
         float sector = position.x;
         float seed = position.y, phase = position.z;
-        float heading = sectorAngle * (sector + .55) + .034 * sin(sector * 2.7);
+        float heading = sectorAngle * (sector + .55) + .021 * sin(sector * 2.7);
         vec2 outward = vec2(sin(heading), cos(heading));
         vec2 tangent = vec2(outward.y, -outward.x);
-        float band = 11. + 5.8 * sin(sector * 1.37) + 1.4 * sin(seconds * .48 + sector * 7.1);
-        vec2 center = outward * (ringRadius + band) + tangent * (1.3 * sin(seconds * .52 + sector));
-        if (offscreen(projectWorld(center, -1.5), 26.)) {
+        float band = 9. + 4.6 * sin(sector * 1.37) + 1.6 * sin(seconds * .16 + sector * 7.1);
+        vec2 center = outward * (ringRadius + band) + tangent * (1.8 * sin(seconds * .19 + sector));
+        float reach = (24.5 + 5.4 * cos(sector * 1.66)) * mix(1., 1.10, overview);
+        if (offscreen(projectWorld(center, -1.5), reach * 1.34 + 8.)) {
           gl_Position = vec4(2., 0., 0., 1.);
           gl_PointSize = 1.;
           return;
         }
 
         float direction = mod(sector, 2.) * 2. - 1.;
-        float age = fract(phase + seconds * mix(.112, .168, seed));
+        float age = fract(phase + seconds * mix(.050, .086, seed));
         float arm = floor(seed * 2.) * 3.14159265;
-        float width = fract(seed * 2.) - .5;
-        float angle = heading + arm + direction * (seconds * .41 + 4.7 * age)
-          + width * (.36 + .77 * age) + .21 * sin(age * 12. + sector);
-        float reach = (11.4 + 3.2 * cos(sector * 1.66)) * mix(1.27, 1.45, overview);
-        float radius = mix(.34, reach, age) + width * 1.3;
-        vec2 offset = vec2(cos(angle), sin(angle));
+        float fan = fract(seed * 2.) - .5;
+        float angle = arm + direction * (seconds * .15 + 3.8 * age)
+          + fan * (1.85 + .88 * age) + .23 * sin(age * 7. + sector);
+        float radius = mix(1.6, reach, age) + fan * 4.;
+        // Wide fans share their edges with adjacent swirls along the ring.
+        vec2 offset = 1.32 * cos(angle) * tangent + .78 * sin(angle) * outward;
         vec2 world = center + offset * radius;
         vec3 pigment = sourcePigment(projectWorld(center + offset * radius * .56, -1.5));
-        float lip = 1. - smoothstep(.02, .47, abs(width));
-        tint = mix(pigment * .52, pigment * 1.31 + vec3(.11, .15, .19), lip);
-        opacity = smoothstep(.05, .27, age) * (1. - smoothstep(.63, .99, age)) *
-          mix(.18, .72, lip) * mix(1., .85, overview);
-        gl_PointSize = mix(1.65, 3.95, seed * seed);
+        float body = 1. - smoothstep(.10, .53, abs(fan));
+        tint = mix(pigment * .65, pigment * 1.23 + vec3(.09, .13, .16), body);
+        opacity = smoothstep(.05, .25, age) * (1. - smoothstep(.68, .99, age)) *
+          mix(.19, .56, body) * mix(1., .85, overview);
+        gl_PointSize = mix(1.45, 3.55, seed * seed);
         world += particlePush(world);
         gl_Position = projectWorld(world, -1.5);
       }
@@ -342,11 +347,11 @@ function createVortices(scene, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, .27);
+  }, 10.1);
 }
 
 function createForegroundPigment(scene, canvas, shared) {
-  return createParticleGrid(scene, canvas, 'Foreground pigment particles', shared, 14.5, 3, {
+  return createParticleGrid(scene, canvas, 'Foreground pigment particles', shared, 12.5, 3, {
     vertexShader: `
       ${backdropShader}
       ${gridShader}
@@ -384,7 +389,7 @@ function createForegroundPigment(scene, canvas, shared) {
         tint = seed < .36 ? chroma * .48 + .018 : chroma * 1.48 + .066;
         float life = smoothstep(.13, .36, age) * (1. - smoothstep(.71, .99, age));
         opacity = mix(.39, .85, shade) * life * weight * mix(1., .79, overview);
-        gl_PointSize = 1.25 + mix(8., 12., seed) * proximity;
+        gl_PointSize = 1.25 + mix(7., 10.5, seed) * proximity;
         world += particlePush(world);
         gl_Position = projectWorld(world, mix(-1.47, .34, proximity));
       }
@@ -404,7 +409,7 @@ function createForegroundPigment(scene, canvas, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, .58);
+  }, 10.4);
 }
 
 export function createBackgroundDots(scene, canvas, particleUniforms = createParticlePushUniforms()) {
@@ -417,17 +422,29 @@ export function createBackgroundDots(scene, canvas, particleUniforms = createPar
     ringRadius: { value: WORLD.ringRadius },
     overview: { value: 0 },
   };
-  const rising = createRisingGrid(scene, canvas, shared);
-  sampleBackdrop(rising.cloud, shared);
+  // A zero-instance mesh runs the capture before props without issuing a draw.
+  const captureGeometry = new THREE.InstancedBufferGeometry();
+  captureGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+  captureGeometry.instanceCount = 0;
+  const capture = new THREE.Mesh(captureGeometry, new THREE.MeshBasicMaterial({
+    transparent: true, colorWrite: false, depthTest: false, depthWrite: false,
+  }));
+  capture.name = 'Particle backdrop capture';
+  capture.renderOrder = .24;
+  capture.frustumCulled = false;
+  sampleBackdrop(capture, shared);
+  scene.add(capture);
+
+  const updateRising = createRisingGrid(scene, canvas, shared);
   createRisingPlumes(scene, shared);
   createVortices(scene, shared);
-  const foreground = createForegroundPigment(scene, canvas, shared);
+  const updateForeground = createForegroundPigment(scene, canvas, shared);
 
   return (framed, timeSeconds) => {
     shared.pushPadding.value = shared.particlePulseCount.value > 0 ? pulsePadding : 0;
     shared.seconds.value = timeSeconds;
     shared.overview.value = framed.overviewBlend ?? 0;
-    rising.update(framed);
-    foreground.update(framed);
+    updateRising(framed);
+    updateForeground(framed);
   };
 }

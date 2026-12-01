@@ -85,10 +85,12 @@ export function createSchoolRaceArtwork(scene, race) {
     mesh.renderOrder = order;
     mesh.visible = false;
     scene.add(mesh);
+    const sandEmitter = { id: filename, width: mesh.scale.x * .86 };
     let loading = false, retryAt = 0;
 
     return {
       get ready() { return Boolean(material.map); },
+      get sandEmitter() { return mesh.visible ? sandEmitter : null; },
       update(s, ground, gap, range, angle = 0) {
         if (!material.map && !loading && gap <= range + 18 && performance.now() >= retryAt) {
           loading = true;
@@ -106,6 +108,10 @@ export function createSchoolRaceArtwork(scene, race) {
         const point = worldAt(s, ground);
         mesh.position.set(point.x, point.y, -1);
         mesh.rotation.z = -s / WORLD.ringRadius + angle;
+        sandEmitter.x = point.x;
+        sandEmitter.y = point.y;
+        sandEmitter.nx = point.nx;
+        sandEmitter.ny = point.ny;
       },
     };
   }
@@ -116,6 +122,7 @@ export function createSchoolRaceArtwork(scene, race) {
 
   return {
     get ready() { return runner.ready; },
+    get sandEmitter() { return runner.sandEmitter; },
     update(dt, cameraS, viewWidth, viewHeight, editing) {
       const gap = s => {
         const distance = s - cameraS;

@@ -9,7 +9,7 @@ const mirrors = [
   { key:'shore', id:'garden-c4-shore', name:'连接岸边镜子', x:1038, y:346, width:73, height:101,
     points:[[3,12],[44,2],[69,84],[28,98]], center:[1074,395] },
 ];
-const bounds = { x:710, y:110, width:470, height:480, z:.08 };
+const bounds = { x:710, y:110, width:470, height:480, z:.08, effect:true };
 
 function outline(c, mirror) {
   c.beginPath();
@@ -155,6 +155,7 @@ export function createReflectionBridge(h) {
   const params=new URLSearchParams(location.search);
   let preview=params.has('debug') && params.get('reflection')==='entrance';
   return {
+    sandTargets:masks,
     interact() {
       const mirror=mirrors[record.stage];
       if(!mirror || !inReach(mirror))return false;

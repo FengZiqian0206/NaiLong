@@ -1,4 +1,4 @@
-import {createReview} from './extension/runtime.js?v=20261202-garden-c4';
+import {createReview} from './extension/runtime.js?v=20261202-sandflow';
 import * as THREE from '../vendor/three.module.min.js';
 import { createPainterlyPass } from './painterly-pass.js?v=20261202-surface-flow';
 import { createSpaceWarp } from './space-warp.js?v=20261202-surface-flow';
@@ -12,13 +12,13 @@ import { createFinishThreads } from './finish-threads.js?v=20261201-convergence'
 import { createCharacter } from './character.js?v=20261201-atmosphere';
 import { createCharacterActions } from './character-actions.js?v=20261201-ribbons';
 import { createFeedback } from './feedback.js?v=20261201-ribbons';
-import { createWeather } from './weather.js?v=20261201-atmosphere';
-import { createBackgroundDots } from './background-dots.js?v=20261202-2323-flow';
-import { createColorStreams } from './color-streams.js?v=20261202-2323-flow';
-import { createFallingSand } from './falling-sand.js?v=20261202-2323-flow';
+import { createWeather } from './weather.js?v=20261202-grain-vortices';
+import { createBackgroundDots } from './background-dots.js?v=20261202-grain-vortices';
+import { createColorStreams } from './color-streams.js?v=20261202-grain-vortices';
+import { createFallingSand } from './falling-sand.js?v=20261202-grain-vortices';
 import { createParticlePulse } from './particle-pulse.js?v=20261201-ribbons';
 import { createPlayerTrail } from './player-trail.js?v=20261201-ribbons';
-import { createProps, propPoint } from './props.js?v=20261201-erosion';
+import { createProps, propPoint } from './props.js?v=20261202-grain-vortices';
 import { createPropEditor } from './prop-editor.js?v=20261201-overview';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
@@ -26,11 +26,11 @@ import { loadSharedProps, publishSharedProps } from './shared-props.js?v=2026113
 import { createPropHud } from './prop-hud.js?v=20261130-badges';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
-import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261130';
+import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261202-grain-vortices';
 import { createSchoolDialogue } from './school-dialogue.js?v=20261130-race';
-import { createSchoolBadgeBoard } from './school-badges.js?v=20261130-badges';
+import { createSchoolBadgeBoard } from './school-badges.js?v=20261202-grain-vortices';
 import { createSchoolBookChallenge, createSchoolBookArtwork, SCHOOL_BOOK_SCENE } from './school-books.js?v=20261130-books';
-import { createSchoolRace, createSchoolRaceArtwork, isPlacedRaceRunner, SCHOOL_RACE_START } from './school-race.js?v=20261130-race';
+import { createSchoolRace, createSchoolRaceArtwork, isPlacedRaceRunner, SCHOOL_RACE_START } from './school-race.js?v=20261202-grain-vortices';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world');
@@ -576,7 +576,11 @@ function frame(now) {
   const boardPrompt = canInteract && !riding && !editor.active && !racePrompt ? badgeBoardPrompt() : null;
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
     canInteract && !studentPrompt && !racePrompt && !boardPrompt);
-  updateFallingSand(framed, timeSeconds, props.sandEmitters);
+  const sandSources = [...props.sandEmitters, ...review.sandEmitters];
+  for (const emitter of [student.sandEmitter, badgeBoard.sandEmitter, raceArtwork.sandEmitter]) {
+    if (emitter) sandSources.push(emitter);
+  }
+  const fallingSand = updateFallingSand(framed, timeSeconds, sandSources);
   homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
   const fullRing = overviewRequested || overviewBlend > 0;
   const artworkReady = updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight, fullRing, overviewBlend);
@@ -620,7 +624,7 @@ function frame(now) {
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, points: renderer.info.render.points,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
     elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: painterly.paintEnabled,
-    overview: overviewRequested, overviewBlend, finishGrowth, weather,
+    overview: overviewRequested, overviewBlend, finishGrowth, weather, fallingSand,
     falling: player.falling, fallLocked: cameraPose.fallLocked, cameraLift: cameraPose.lift,
     respawns: player.respawnId, respawnScene: player.respawnScene + 1,
     fullscreen: Boolean(document.fullscreenElement),

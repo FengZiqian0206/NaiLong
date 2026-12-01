@@ -52,6 +52,11 @@ export function createSchoolBadgeBoard(scene) {
   const geometry = new THREE.PlaneGeometry(1, 1);
   const width = 57 * school.pixelScale * (1 + boardH / WORLD.ringRadius);
   const height = 64 * school.pixelScale;
+  const boardWidth = width * (1 + (slotPixels.at(-1) - slotPixels[0]) / 57);
+  const sandEmitter = {
+    ...worldAt(boardS, boardH - height / 2),
+    id: 'school:badge-board', width: boardWidth,
+  };
   const slots = slotPixels.map(x => {
     const s = school.start + x * school.pixelScale;
     const point = worldAt(s, boardH);
@@ -65,7 +70,7 @@ export function createSchoolBadgeBoard(scene) {
     scene.add(mesh);
     return { mesh, material, pulse: 0 };
   });
-  let loading = false, retryAt = 0;
+  let loading = false, retryAt = 0, visible = false;
 
   async function loadTextures() {
     loading = true;
@@ -83,6 +88,7 @@ export function createSchoolBadgeBoard(scene) {
   return {
     get held() { return collection.held; },
     get lit() { return collection.lit; },
+    get sandEmitter() { return visible ? sandEmitter : null; },
     collect: collection.collect,
     reset: collection.reset,
     prompt(s, h) {
@@ -98,7 +104,7 @@ export function createSchoolBadgeBoard(scene) {
     update(dt, progress, viewWidth, viewHeight) {
       const distance = boardS - progress * WORLD.totalLength;
       const gap = Math.abs(distance - Math.round(distance / WORLD.totalLength) * WORLD.totalLength);
-      const visible = gap < Math.max(viewWidth, viewHeight) * .75 + 10;
+      visible = gap < Math.max(viewWidth, viewHeight) * .75 + 10;
       if (visible && textures.size < badgeNames.size && !loading && performance.now() >= retryAt) void loadTextures();
       for (const [index, slot] of slots.entries()) {
         const texture = textures.get(collection.badgeAt(index));

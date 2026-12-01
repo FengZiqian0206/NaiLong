@@ -86,7 +86,7 @@ export function createMirrors(h) {
   const art = Object.fromEntries(['mirror','mirror-back','door','lamp','lamp-back','echo','echo-back'].map(name=>[name,image(name)]));
   const mirrorLayer=h.layer({x:mirror.x-mirror.travel-3,y:mirror.y,width:mirror.w+mirror.travel+4,height:406});
   const beam=h.layer({x:380,y:265,width:290,height:257});
-  const pyros=h.layer({x:1090,y:14,width:950,height:445,z:.17});
+  const pyros=h.layer({x:1090,y:14,width:950,height:445,z:.17,effect:true});
   const layers=[mirrorLayer,beam,pyros];
   let dx,held,lastPlayerX,aiming,angle,time,charge,keyReady,collected,opened,doorAnimation;
   let shots,shotClock,flights,bursts,needsMirror,needsBeam,beamClock,pyroClock,everActive;
@@ -117,10 +117,8 @@ export function createMirrors(h) {
   function highlight(id) {
     if(art[id]&&!ready(art[id]))return;
     const target=targets[id];
-    if(id==='mirror')target.x=mirror.x+Math.round(dx);
     if(id==='door')target.version=Math.round(door.w*(1-doorAnimation*.79));
     if(id==='lamp')target.version=Math.round((angle-initialAngle)*.72*40);
-    if(id==='key')target.y=lock.y+keyBob(time)-24;
     h.highlight(target);
   }
   function drawMirror() {
@@ -265,6 +263,8 @@ export function createMirrors(h) {
       if(charge>=1.5){keyReady=true;h.say('镜中有什么闪了一下。','Something glints in the mirror.');}
       if(previous!==charge)needsBeam=true;
     }
+    targets.mirror.x=mirror.x+Math.round(dx);
+    targets.key.y=lock.y+keyBob(time)-24;
     if(needsMirror)drawMirror();
     if((needsBeam||(keyReady&&!collected))&&beamClock>=1/30){drawLight();beamClock=0;}
     if(bursts.length) {
@@ -289,5 +289,12 @@ export function createMirrors(h) {
     if(aiming)h.holdMovement(false);
     for(const l of layers)l.visible(false);
   }
-  return {interact,update,reset,dispose};
+  const sandTargets=[targets.mirror,targets.lamp,targets.rocket];
+  return {interact,update,reset,dispose,get sandTargets(){
+    sandTargets.length=3;
+    targets.mirror.x=mirror.x+Math.round(dx);
+    if(dx<-93)sandTargets.push(targets.door);
+    if(keyReady&&!collected)sandTargets.push(targets.key);
+    return sandTargets;
+  }};
 }

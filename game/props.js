@@ -24,15 +24,6 @@ const homeNames = {
   'storage-door': ['Storage door', '柜门'], dog: ['Dog', '小狗'], bell: ['Bell', '铃铛'],
   'pink-flowers': ['Pink flowers', '粉花'],
 };
-const sandShedAssets = new Set(['backpack', 'family-photo', 'storage-door', 'pink-flowers']);
-
-function shedsSand({ id, asset }) {
-  if (asset) return sandShedAssets.has(asset);
-  let hash = 2166136261;
-  for (const character of id) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
-  return (hash >>> 0) % 4 === 0;
-}
-
 function sandTint(image, canvas) {
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) return;
@@ -49,6 +40,37 @@ function sandTint(image, canvas) {
     weightSum += weight;
   }
   if (weightSum > 0) return color.map(channel => channel / (255 * weightSum));
+}
+
+function placeSandEmitter(prop, pose, pulse) {
+  const halfHeight = prop.height * pulse / 2;
+  const halfWidth = prop.width * pulse / 2;
+  if (!pose.turn) {
+    const lowerEdge = pose.h - halfHeight;
+    const { x, y, nx, ny, tx, ty } = worldAt(pose.s, lowerEdge);
+    Object.assign(prop.sand, { x, y, nx, ny, tx, ty, width: Math.max(.085,
+      Math.min(4.7, halfWidth * 1.45 * Math.abs(1 + lowerEdge / ringRadius))) });
+    return;
+  }
+
+  // Intersect the inward radial ray with the same rotated sprite edges used by the shader.
+  const rest = worldAt(prop.s, prop.h), center = worldAt(pose.s, pose.h);
+  const scale = Math.max(.006, 1 + prop.h / ringRadius);
+  const halfWorldWidth = halfWidth * scale;
+  const heading = (prop.s - pose.s) / ringRadius + pose.turn;
+  const inwardX = Math.sin(heading), inwardY = -Math.cos(heading);
+  const crossSide = Math.abs(inwardX) * halfHeight > Math.abs(inwardY) * halfWorldWidth;
+  const distance = crossSide ? halfWorldWidth / Math.abs(inwardX) : halfHeight / Math.abs(inwardY);
+  const dx = inwardX * distance, dy = inwardY * distance;
+  const edge = worldAt(prop.s + dx / scale, prop.h + dy);
+  const c = Math.cos(pose.turn), s = Math.sin(pose.turn);
+  const x = center.x + c * (edge.x - rest.x) + s * (edge.y - rest.y);
+  const y = center.y - s * (edge.x - rest.x) + c * (edge.y - rest.y);
+  const tx = crossSide ? edge.nx : edge.tx, ty = crossSide ? edge.ny : edge.ty;
+  const availableWidth = crossSide ? halfHeight - Math.abs(dy) : halfWorldWidth - Math.abs(dx);
+  const radius = Math.hypot(x, y);
+  Object.assign(prop.sand, { x, y, nx: radius ? x / radius : center.nx, ny: radius ? y / radius : center.ny,
+    tx: c * tx + s * ty, ty: -s * tx + c * ty, width: Math.max(.085, Math.min(4.7, availableWidth * 1.45)) });
 }
 
 // The two imported objects keep the IDs of the published Home layout.
@@ -261,7 +283,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       behavior: behaviors.has(definition.behavior) ? definition.behavior : 'bounce', requires: [], fallZone: null,
       homeInteraction: homeInteractions.get(definition.id), texture, replacement, completed: false,
       mesh, elapsed: bounceDuration, fadeTime: null };
-    if (!prop.scripted && !prop.schoolBadge && shedsSand(definition)) {
+    if (!prop.scripted) {
       prop.sand = { id: prop.id };
       try {
         if (!sandTintCanvas) {
@@ -433,14 +455,10 @@ export async function createProps(scene, { isScripted = () => false, night = { v
         uniforms.highlight.value = THREE.MathUtils.damp(uniforms.highlight.value,
           prop === active || (editing && selected === prop.id) ? 1 : 0, outlineDamping, dt);
         uniforms.outlineColor.value = editing ? editColor : warm;
-        if (prop.sand && !editing && !fading && prop.mesh.visible && prop.width >= 1 &&
-            !prop.travel && (!prop.fall?.dropped || prop.fall.settled)) {
-          const lowerEdge = pose.h - prop.height * uniforms.pulse.value / 2;
-          const { x, y, nx, ny } = worldAt(pose.s, lowerEdge);
-          Object.assign(prop.sand, { x, y, nx, ny,
-            width: Math.min(4.7, prop.width * .66) * (1 + lowerEdge / ringRadius),
-            color: prop.completed ? prop.replacementSandTint : prop.originalSandTint,
-          });
+        if (prop.sand && prop.interactive && !fading && prop.mesh.visible &&
+            (editing || !prop.completed || prop.homeInteraction?.viewer)) {
+          placeSandEmitter(prop, pose, uniforms.pulse.value);
+          prop.sand.color = !editing && prop.completed ? prop.replacementSandTint : prop.originalSandTint;
           sandEmitters.push(prop.sand);
         }
       }

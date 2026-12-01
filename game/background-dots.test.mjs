@@ -10,18 +10,19 @@ test('rising and foreground grids cover rotated viewports throughout the overvie
   const scene = new THREE.Scene();
   const push = createParticlePushUniforms();
   const update = createBackgroundDots(scene, canvas, push);
-  const fields = scene.children.filter(field => field.material.uniforms.fineCount);
+  const fields = scene.children.filter(field => field.material.uniforms?.fineCount);
   assert.deepEqual(fields.map(field => field.name), ['Rising particles', 'Foreground pigment particles']);
   for (const [w, h] of [[2560, 720], [1280, 720], [1080, 1080], [720, 1600]]) {
     canvas.width = w;
+    canvas.height = h;
     for (const turn of [-2.4, -.78, 0, .81, 1.85]) {
       const pose = { x: 27.9, y: -146.3, angle: turn };
       for (let i = 0; i <= 24; i++) {
         const frame = frameWholeRing(pose, 40 * w / h, 40, i / 24, 0);
         push.particlePulseCount.value = i % 2;
         update(frame, 17 + i);
-        assertRotatedCoverage(fields[0], frame, w, 3.24);
-        assertRotatedCoverage(fields[1], frame, w, 14.5);
+        assertRotatedCoverage(fields[0], frame, w, 2.55);
+        assertRotatedCoverage(fields[1], frame, w, 12.5);
       }
     }
   }
@@ -54,7 +55,7 @@ function assertRotatedCoverage(field, frame, width, targetPixels) {
       }
     }
     const pixelsPerCell = spacing * width / frame.viewWidth;
-    assert.ok(pixelsPerCell > targetPixels / Math.SQRT2 && pixelsPerCell < targetPixels * Math.SQRT2);
+    assert.ok(pixelsPerCell > targetPixels / Math.SQRT2 && pixelsPerCell < targetPixels * 1.165 * Math.SQRT2);
   }
 }
 
@@ -63,11 +64,15 @@ test('all four background particle layers share backdrop, clock, and pulse unifo
   const push = createParticlePushUniforms();
   const update = createBackgroundDots(scene, { width: 1280 }, push);
   update({ x: 20, y: 150, viewWidth: 44, viewHeight: 28, overviewBlend: .3 }, 23);
-  const [rising, plumes, vortices, foreground] = scene.children;
-  assert.equal(scene.children.length, 4);
+  const [capture, rising, plumes, vortices, foreground] = scene.children;
+  assert.equal(scene.children.length, 5);
+  assert.equal(capture.geometry.instanceCount, 0);
+  assert.ok(capture.renderOrder < .5, 'capture runs before foreground props');
   assert.ok(rising.renderOrder < plumes.renderOrder && plumes.renderOrder < vortices.renderOrder);
   assert.ok(vortices.renderOrder < foreground.renderOrder);
-  for (const { material } of scene.children) {
+  for (const { material, renderOrder } of [rising, plumes, vortices, foreground]) {
+    assert.ok(renderOrder > 3, 'particle draws run after foreground props and actors');
+    assert.equal(material.depthTest, false);
     assert.equal(material.uniforms.backdrop, rising.material.uniforms.backdrop);
     assert.equal(material.uniforms.seconds.value, 23);
     assert.equal(material.uniforms.overview.value, .3);

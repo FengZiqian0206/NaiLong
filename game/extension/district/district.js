@@ -38,8 +38,8 @@ export function createDistrict(h) {
   function block(id,x,y,w,height=3){const name='wd-'+id;h.block(name,x,y,w,height);blocks.add(name);}
   function removeBlock(id){const name='wd-'+id;if(blocks.delete(name))h.unblock(name);}
   function addPlatformColliders(){for(const [id,x,y,w] of raised)block(id,x,y,w);}
-  function createLayer(x,y,width,height) {
-    const l=h.layer({x,y,width,height});
+  function createLayer(x,y,width,height,effect=false) {
+    const l=h.layer({x,y,width,height,effect});
     return (paint)=>{const c=l.ctx;c.clearRect(0,0,width,height);c.save();c.translate(-x,-y);paint(c);c.restore();l.dirty();};
   }
   const office=createLayer(53,398,351,222), sign=createLayer(art.signOrigin.x,art.signOrigin.y,226,218), storage=createLayer(730,554,115,69);
@@ -48,7 +48,7 @@ export function createDistrict(h) {
   officeWall.onload=()=>{if(!dead)drawOffice();};
   officeWall.src=new URL('./office-wall.png',import.meta.url).href;
   const bridgeLayer=createLayer(1190,455,286,168);
-  const delivery=createLayer(848,545,370,78), street=createLayer(1540,548,446,75), notes=createLayer(1700,372,451,217);
+  const delivery=createLayer(848,545,370,78), street=createLayer(1540,548,446,75), notes=createLayer(1700,372,451,217,true);
   let silverImage=null;
   function drawOffice(){
     wardrobe(c=>art.kitRack(c,420,floor,s.collected.size===3));
@@ -276,5 +276,12 @@ export function createDistrict(h) {
     officeWall.onload=null;
     dead=true;if(modalClose)modalClose();image.onload=null;blocks.forEach(id=>h.unblock(id));toneContext?.close().catch(()=>{});css.remove();
   }
-  reset();return {update,interact,reset,dispose};
+  const sandTargets=[];
+  reset();return {update,interact,reset,dispose,get sandTargets(){
+    sandTargets.length=0;
+    for(const action of actions){
+      if(!action.enabled || action.enabled())sandTargets.push(action.mask);
+    }
+    return sandTargets;
+  }};
 }

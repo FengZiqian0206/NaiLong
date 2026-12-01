@@ -144,10 +144,10 @@ export function createColorStreams(scene, shared) {
   };
   const streams = new THREE.Mesh(streamGeometry(), new THREE.ShaderMaterial({
     uniforms, vertexShader, fragmentShader,
-    side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false,
+    side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthTest: false, depthWrite: false,
   }));
   streams.name = 'Downward pigment streams';
-  streams.renderOrder = .28;
+  streams.renderOrder = 10.15;
   streams.frustumCulled = false;
   scene.add(streams);
 

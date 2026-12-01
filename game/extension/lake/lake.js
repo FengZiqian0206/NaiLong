@@ -15,8 +15,8 @@ export function createLake(h) {
   const patch = h.layer({x:patchX,y:0,width:patchWidth,height:724,z:0.016,background:true});
   const boatLeft=-92,boatTop=WATER_Y-115;
   const overlay = h.layer({x:START_X+boatLeft,y:boatTop,width:201,height:136,z:0.058,movable:true});
-  const water = h.layer({x:LEFT,y:WATER_Y,width:RIGHT-LEFT+32,height:25,z:0.052,movable:true});
-  const splash = h.layer({x:LEFT,y:WATER_Y-16,width:52,height:24,z:0.06});
+  const water = h.layer({x:LEFT,y:WATER_Y,width:RIGHT-LEFT+32,height:25,z:0.052,movable:true,effect:true});
+  const splash = h.layer({x:LEFT,y:WATER_Y-16,width:52,height:24,z:0.06,effect:true});
   splash.visible(false);
   const ctx = overlay.ctx;
   const ferry=createFerry(h.block,h.movePlayer);
@@ -342,5 +342,12 @@ export function createLake(h) {
   h.block('lake-left-pier',LEFT-5,SHORE_Y,28,14);
   h.block('lake-right-pier',RIGHT-24,SHORE_Y,29,14);
   renderBoat();paintRipples();
-  return {interact,update,reset,dispose};
+  // The hull already emits through its walkable deck collider.
+  const rodFoot={id:rodTarget.id,x:0,y:0,width:10,height:5};
+  const sandTargets=[rodFoot,westPost,eastPost];
+  return {interact,update,reset,dispose,get sandTargets(){
+    // The much larger interaction mask also contains the line and bobber.
+    rodFoot.x=ferry.x+34;rodFoot.y=boatY()+5;
+    return sandTargets;
+  }};
 }
