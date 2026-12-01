@@ -50,6 +50,7 @@ function rowAlongRoad(anchors,x) {
   return anchors.at(-1)[1];
 }
 const paintMargin=.14;
+const pigmentSpacing=.103;
 export const pigmentPoints=`
   uniform vec2 pointBands;
   uniform float pigmentTime;
@@ -70,36 +71,48 @@ export const pigmentPoints=`
       mix(pigmentHash(cell+vec2(0,1)),pigmentHash(cell+vec2(1)),f.x),f.y);
   }
 
-  vec4 pigmentPoint(float spacing,vec2 drift,float pixelWidth){
-    vec2 grid=artWorld/spacing-drift;
-    float row=floor(grid.y);
-    grid.x-=mod(row,2.)*.5+.57*(pigmentHash(vec2(row,spacing)).x-.5);
-    vec2 cell=floor(grid);
-    vec2 seed=pigmentHash(cell+17.*spacing);
-    vec2 jitter=(seed-.5)*.31;
-    vec2 offset=.5+jitter-fract(grid);
-    float radius=mix(.24,.34,seed.x);
-    float edge=clamp(.72*pixelWidth/spacing,.043,.165);
-    float coverage=1.-smoothstep(radius-edge,radius,length(offset));
-    return vec4((offset-drift)*spacing,coverage,seed.y);
+  vec4 pigmentLayer(float spacing,vec2 drift,vec2 flow,float pixelWidth){
+    const mat2 turn=mat2(.934,.357,-.357,.934);
+    vec2 grid=turn*artWorld/spacing-drift;
+    vec2 corner=floor(grid-.5);
+    float aa=clamp(.27*pixelWidth/spacing,0.,.12);
+    vec4 splats=vec4(0.);
+    // Blend the nearest four cells so soft ellipses can cross their tile edges.
+    for(int i=0;i<4;i++){
+      vec2 cell=corner+vec2(float(i%2),float(i/2));
+      vec2 seed=pigmentHash(cell+17.*spacing);
+      vec2 offset=cell+.5+(seed-.5)*.46-grid;
+      float tone=fract(seed.x*3.1+seed.y*5.6);
+      float sweep=(seed.y-.5)*1.3+flow.x*.49;
+      vec2 ellipse=vec2(offset.x+sweep*offset.y,offset.y)/
+        (vec2(mix(.21,.37,seed.x),mix(.16,.29,tone))+aa);
+      float feather=1.-smoothstep(.52,.765,length(offset));
+      float weight=exp(-.5*dot(ellipse,ellipse))*feather*mix(.53,1.,seed.y);
+      splats+=vec4(offset,tone,1.)*weight;
+    }
+    float weight=max(.008,splats.w);
+    vec2 sampleOffset=transpose(turn)*(splats.xy/weight-drift)*spacing;
+    return vec4(sampleOffset,1.-exp(-1.72*splats.w),splats.z/weight);
   }
 
   void positionPigment(){
     vec2 right=dFdx(artWorld),up=dFdy(artWorld);
     float pixelWidth=max(length(right),length(up));
-    // Coherent wind moves neighboring points with the same slow noise field.
-    vec2 drift=.76*(pigmentNoise(artWorld*.51+pigmentTime*vec2(.18,-.15))-.5)+
-      .16*sin(artWorld.yx*.36+pigmentTime*vec2(.39,-.31));
-    vec4 dotPaint=pigmentPoint(pointBands.x,drift,pixelWidth);
+    // Broad currents move neighboring splats together. The finer wave breaks
+    // their alignment without flickering or displacing the painted landmarks.
+    vec2 flow=pigmentNoise(artWorld*.41+pigmentTime*vec2(.15,-.12))-.5;
+    vec2 drift=1.28*flow+.22*sin(artWorld.yx*.69+pigmentTime*vec2(.42,-.33));
+    vec4 dotPaint=pigmentLayer(pointBands.x,drift,flow,pixelWidth);
     if(pointBands.y>0.){
-      vec4 coarse=pigmentPoint(pointBands.x*2.,drift,pixelWidth);
+      vec4 coarse=pigmentLayer(pointBands.x*2.,drift,flow,pixelWidth);
       vec2 weighted=mix(dotPaint.xy*dotPaint.z,coarse.xy*coarse.z,pointBands.y);
       dotPaint=mix(dotPaint,coarse,pointBands.y);
       dotPaint.xy=weighted/max(.015,dotPaint.z);
     }
     pointCoverage=dotPaint.z;
     pointTone=dotPaint.w;
-    pointSampleOffset=vec2(dot(dotPaint.xy,right)/dot(right,right),dot(dotPaint.xy,up)/dot(up,up));
+    pointSampleOffset=vec2(dot(dotPaint.xy,right)/max(1e-6,dot(right,right)),
+      dot(dotPaint.xy,up)/max(1e-6,dot(up,up)));
   }
 
   vec4 readPigment(sampler2D art,vec2 uv,float lod){
@@ -115,10 +128,10 @@ export const pigmentPoints=`
   }
 
   vec3 pointillistPaint(vec3 color){
-    // A muted wash carries the detail in the small gaps between the moving points.
+    // Keep the image legible in gaps while the denser clusters carry its chroma.
     float value=dot(color,vec3(.2126,.7152,.0722));
-    vec3 wash=mix(vec3(value),color,.91)*.66;
-    vec3 pigment=color*mix(1.06,1.52,pointTone);
+    vec3 wash=mix(vec3(value),color,.90)*.62;
+    vec3 pigment=max(color+.14*(color-value),0.)*mix(1.04,1.48,pointTone);
     return mix(wash,pigment,pointCoverage);
   }`;
 const edgePaint=`
@@ -388,7 +401,7 @@ const nightPaint=`
   }`;
 
 export function createPigmentUniforms() {
-  return { pointBands:{value:new THREE.Vector2(.145,0)}, pigmentTime:{value:0} };
+  return { pointBands:{value:new THREE.Vector2(pigmentSpacing,0)}, pigmentTime:{value:0} };
 }
 
 export async function addArtwork(scene,initialView,initialWidth,initialHeight,
@@ -633,7 +646,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
     // fixed in world space. Crossfade softly as the next octave takes over.
     const detail=Math.log2(Math.max(1,height/28));
     const band=Math.floor(detail);
-    pigment.pointBands.value.set(.145*2**band,THREE.MathUtils.smoothstep(detail-band,.15,.96));
+    pigment.pointBands.value.set(pigmentSpacing*2**band,THREE.MathUtils.smoothstep(detail-band,.15,.96));
     const s=progress*WORLD.totalLength;
     const arc=viewportArc(view,width,height);
     const firstFrame=initial?[]:null;

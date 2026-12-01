@@ -6,20 +6,26 @@ import { createPlayerTrail } from './player-trail.js';
 const playerAt = (x, respawnId = 0) => ({ x, y: 12, nx: 0, ny: 1, respawnId });
 const color = new Color('#ffad95');
 
-test('moving deposits stationary points for five seconds before their gradual fade', () => {
+test('moving deposits a world-space trail with outward drift, lift, and a five-second hold', () => {
   const scene = new Scene();
   const trail = createPlayerTrail(scene, .62);
   const [mesh] = scene.children;
-  const { life, position } = mesh.geometry.attributes;
+  const { life, position, drift } = mesh.geometry.attributes;
 
   trail.update(.5, { player: playerAt(0), color });
   assert.ok(trail.diagnostics.aura >= 40, 'an idle avatar emits a dense cloud');
   assert.equal(trail.diagnostics.settled, 0);
-  trail.update(.05, { player: playerAt(.63), moving: true, color });
-  const sample = Array.from({ length: mesh.geometry.drawRange.count }, (_, i) => i)
-    .find(i => life.getY(i) > 5);
+  trail.update(.05, { player: playerAt(.95), moving: true, color });
+  const indices = Array.from({ length: mesh.geometry.drawRange.count }, (_, i) => i)
+    .filter(i => life.getY(i) > 5);
+  const [sample] = indices;
   assert.ok(Number.isInteger(sample));
   const anchor = [position.getX(sample), position.getY(sample)];
+  const destinationOffset = [drift.getX(sample), drift.getY(sample)];
+  assert.ok(indices.some(i => drift.getX(i) < -.15));
+  assert.ok(indices.some(i => drift.getX(i) > .15));
+  assert.ok(indices.some(i => drift.getY(i) < -.15));
+  assert.ok(indices.some(i => drift.getY(i) > .7), 'some points travel further upward');
   const count = trail.diagnostics.settled;
   assert.ok(count >= 14, 'several points fill the world-space segment');
 
@@ -31,6 +37,7 @@ test('moving deposits stationary points for five seconds before their gradual fa
   assert.equal(trail.diagnostics.settled, 0, 'a respawn does not bridge across the map');
   assert.equal(trail.diagnostics.fading, count);
   assert.deepEqual([position.getX(sample), position.getY(sample)], anchor);
+  assert.deepEqual([drift.getX(sample), drift.getY(sample)], destinationOffset);
   trail.update(1.31);
   assert.equal(trail.diagnostics.fading, 0);
   assert.equal(mesh.visible, false);

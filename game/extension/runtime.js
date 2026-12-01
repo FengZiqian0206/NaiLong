@@ -2,7 +2,7 @@ import {addSceneList} from './editor-list.js';
 import * as THREE from '../../vendor/three.module.min.js';
 import { PANELS, worldAt, setCustomColliders, SPAWN } from '../scenes.js?v=20261127e';
 import { WORLD } from '../world.js?v=20261123b';
-import { pigmentPoints } from '../artwork.js?v=20261201-particles';
+import { pigmentPoints } from '../artwork.js?v=20261201-splats';
 import { createMirrors } from './mirrors/index.js';
 import { createCircus } from './circus/index.js';
 import { createLake } from './lake/lake.js?v=20261201-particles';

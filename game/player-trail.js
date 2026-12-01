@@ -4,6 +4,7 @@ const capacity = 4096;
 const holdSeconds = 5;
 const fadeSeconds = 1.3;
 const trailLife = holdSeconds + fadeSeconds;
+const fullTurn = Math.PI * 2;
 const warm = new THREE.Color('#ffe8b9');
 const cool = new THREE.Color('#ddb6ff');
 
@@ -34,6 +35,7 @@ export function createPlayerTrail(scene, radius) {
       uniform float seconds, viewportHeight, trailHold;
       varying vec3 pigment;
       varying float opacity, facet;
+      varying vec2 splatAxis;
 
       void main() {
         float age = seconds - life.x;
@@ -43,21 +45,32 @@ export function createPlayerTrail(scene, radius) {
           gl_PointSize = 1.;
           opacity = facet = 0.;
           pigment = vec3(0.);
+          splatAxis = vec2(1., 0.);
           return;
         }
         bool anchored = duration > trailHold;
         vec2 point = position.xy;
-        if (!anchored) {
+        vec2 side = vec2(-drift.y, drift.x);
+        float spread = 0.;
+        if (anchored) {
+          // The launch point stays on the path while the splat widens and drifts.
+          spread = 1. - exp(-.68 * age);
+          float swirl = .13 * spread * sin(age * 1.6 + life.w * 9.);
+          point += drift * spread + side * swirl;
+        } else {
           float curl = .14 * sin(age * 3.6 + life.w * 8.) * age;
-          point += drift * age + vec2(-drift.y, drift.x) * curl;
+          point += drift * age + side * curl;
         }
         float diameter = life.z * viewportHeight * projectionMatrix[1][1] * .5;
+        if (anchored) diameter *= mix(1.14, 1.52, spread);
         float fade = 1. - smoothstep(anchored ? trailHold : duration * .43, duration, age);
         float shimmer = .85 + .15 * sin(age * 4.3 + life.w * 39.);
         opacity = (.53 + .39 * life.w) * smoothstep(0., .095, age) * fade * shimmer
           * smoothstep(.22, 1.30, diameter);
         pigment = tint;
         facet = smoothstep(.88, .97, life.w);
+        vec2 screenDrift = (viewMatrix * vec4(drift, 0., 0.)).xy;
+        splatAxis = vec2(screenDrift.x, -screenDrift.y) / max(.001, length(screenDrift));
         gl_Position = projectionMatrix * viewMatrix * vec4(point, position.z, 1.);
         gl_PointSize = clamp(diameter, 1., 14.);
       }
@@ -65,18 +78,21 @@ export function createPlayerTrail(scene, radius) {
     fragmentShader: `
       varying vec3 pigment;
       varying float opacity, facet;
+      varying vec2 splatAxis;
       void main() {
-        vec2 offset = abs(gl_PointCoord * 2. - 1.);
-        float radius = length(offset);
-        float edge = 1. - smoothstep(.72, 1., radius);
-        float halo = exp(-radius * radius * 4.8) * edge;
-        float grain = 1. - smoothstep(.17, .51, radius);
-        float glint = (1. - smoothstep(.16, .29, min(offset.x, offset.y))) * edge;
+        vec2 offset = gl_PointCoord * 2. - 1.;
+        float radiusSquared = dot(offset, offset);
+        float across = dot(offset, vec2(-splatAxis.y, splatAxis.x));
+        float gaussianDistance = radiusSquared + .78 * across * across;
+        float edge = 1. - smoothstep(.53, 1., radiusSquared);
+        float halo = exp(-gaussianDistance * 3.25) * edge;
+        float grain = exp(-gaussianDistance * 13.2) * edge;
+        float glint = (1. - smoothstep(.14, .245, min(abs(offset.x), abs(offset.y)))) * edge;
         float core = max(grain, glint * facet);
         vec3 fringe = pigment * vec3(.54, .36, .73);
         vec3 center = mix(pigment, vec3(1., .96, .89), core * .35);
         gl_FragColor = vec4(mix(fringe, center, smoothstep(.03, .56, core)),
-          opacity * (.43 * halo + .69 * core));
+          opacity * (.47 * halo + .60 * core));
         #include <colorspace_fragment>
       }
     `,
@@ -113,8 +129,15 @@ export function createPlayerTrail(scene, radius) {
       y - nx * along + ny * above, .82);
     attributes.life.setXYZW(next, clock, duration, size, detail);
     attributes.tint.setXYZ(next, pigment.r, pigment.g, pigment.b);
-    const sideSpeed = along * .46, rise = radius * (.28 + random() * .88);
-    attributes.drift.setXY(next, ny * sideSpeed + nx * rise, -nx * sideSpeed + ny * rise);
+    let tangent = along * .46, normal = radius * (.28 + random() * .88);
+    if (anchored) {
+      const direction = random() * fullTurn;
+      const spread = radius * (.22 + 1.2 * random() ** 1.65);
+      const lift = random() < .27 ? radius * (1.05 + random() * 1.82) : 0;
+      tangent = Math.cos(direction) * spread;
+      normal = Math.sin(direction) * spread * .76 + lift;
+    }
+    attributes.drift.setXY(next, ny * tangent + nx * normal, -nx * tangent + ny * normal);
     next = (next + 1) % capacity;
     used = Math.min(capacity, used + 1);
     visibleUntil = Math.max(visibleUntil, clock + duration);

@@ -112,6 +112,7 @@ test('overview preloads each distant illustration once and holds the ring until 
   const closing = scene.children.find(mesh => mesh.renderOrder === -3);
   const pointBands = home.material.uniforms.pointBands;
   const localSpacing = pointBands.value.x;
+  assert.ok((.145 / localSpacing) ** 2 > 1.9, 'nearly double the local pigment density');
   assert.ok(scene.children.every(mesh => mesh.material.uniforms.pointBands === pointBands),
     'neighboring plates share the same point grid while dissolving together');
   update(view.progress, view, 56, 40, true, .28);
