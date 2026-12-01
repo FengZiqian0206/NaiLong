@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {WORLD} from './world.js?v=20261123b';
 import {PANELS,TRANSITIONS,LEVEL3_ENTRY_RAMP,sceneAt,transitionAt,transitionTop,worldAt} from './scenes.js?v=20261127e';
-import {createPigmentFlow,pigmentFlowShader} from './ring-wash.js?v=20261201-erosion';
+import {createPigmentFlow,pigmentFlowShader} from './ring-wash.js?v=20261202-surface-flow';
 
 // Arc-length overlaps. A longer dissolve in matching scenery softens the join
 // without having to stretch the transition or repeat its landmarks.

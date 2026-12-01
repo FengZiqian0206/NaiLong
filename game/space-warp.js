@@ -2,9 +2,9 @@ import * as THREE from '../vendor/three.module.min.js';
 
 const capacity = 3;
 const impulses = {
-  jump: { duration: .42, reach: 6.6, force: .62, stretch: .89 },
+  jump: { duration: .42, reach: 6.6, force: .37, stretch: .89 },
   doubleJump: { duration: .52, reach: 8.4, force: .91, stretch: 1.12 },
-  land: { duration: .36, reach: 6.1, force: .57, stretch: .55 },
+  land: { duration: .36, reach: 6.1, force: .32, stretch: .55 },
   interact: { duration: .47, reach: 7.3, force: .66, stretch: .98 },
 };
 

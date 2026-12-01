@@ -74,9 +74,9 @@ function createRisingPlumes(scene, shared) {
           return;
         }
 
-        float ribbon = .5 + .5 * sin(angle * 24. + depth * 9. + .82 * curl - age * 2.2);
-        float pocket = .5 + .5 * sin(angle * 9. - depth * 12. + .38 * sin(seconds * .16 + angle * 20.));
-        float density = mix(.20, 1., pow(ribbon, 3.4) * (.56 + .44 * pocket));
+        float pocket = .5 + .5 * sin(angle * 21. + curl * .6 - age * 1.5);
+        float depthPocket = .5 + .5 * cos(depth * 19. + angle * 3. - seconds * .14);
+        float density = mix(.25, .78, pocket * depthPocket);
         float life = smoothstep(.01, .23, age) * (1. - smoothstep(.63, .99, age));
         float height = source + lift;
         float aboveRoad = .43 + .57 * smoothstep(1., 10., height);
@@ -317,16 +317,16 @@ function createVortices(scene, shared) {
         float arm = floor(seed * 2.) * 3.14159265;
         float width = fract(seed * 2.) - .5;
         float angle = heading + arm + direction * (seconds * .41 + 4.7 * age)
-          + width * (.36 + .77 * age) + .21 * sin(age * 12. + sector);
+          + width * (1.22 + 1.27 * age) + .21 * sin(age * 12. + sector);
         float reach = (11.4 + 3.2 * cos(sector * 1.66)) * mix(1.27, 1.45, overview);
         float radius = mix(.34, reach, age) + width * 1.3;
         vec2 offset = vec2(cos(angle), sin(angle));
         vec2 world = center + offset * radius;
         vec3 pigment = sourcePigment(projectWorld(center + offset * radius * .56, -1.5));
-        float lip = 1. - smoothstep(.02, .47, abs(width));
-        tint = mix(pigment * .52, pigment * 1.31 + vec3(.11, .15, .19), lip);
+        float centerLight = 1. - smoothstep(0., .50, abs(width));
+        tint = mix(pigment * .61, pigment * 1.22 + vec3(.09, .13, .17), centerLight);
         opacity = smoothstep(.05, .27, age) * (1. - smoothstep(.63, .99, age)) *
-          mix(.18, .72, lip) * mix(1., .85, overview);
+          mix(.21, .64, centerLight) * mix(1., .85, overview);
         gl_PointSize = mix(1.65, 3.95, seed * seed);
         world += particlePush(world);
         gl_Position = projectWorld(world, -1.5);

@@ -62,7 +62,9 @@ export const pigmentFlowShader = `
     float streak = smoothstep(.37, .75, pigmentBody + .10 * (grain - .5));
     float lifted = smoothstep(.53, .77, pigmentBody + .28 * (grain - .5));
     float torn = streak * (1. - lifted) * smoothstep(.57, .81, grain);
-    return vec3(streak, lifted, torn);
+    // In open air leave the granular breakup, with only a trace of broad flow.
+    float openAir = smoothstep(1.5, 8., height);
+    return vec3(streak * mix(1., .13, openAir), lifted * mix(1., .16, openAir), torn);
   }
 `;
 

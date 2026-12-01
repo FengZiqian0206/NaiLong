@@ -24,33 +24,6 @@ const homeNames = {
   'storage-door': ['Storage door', '柜门'], dog: ['Dog', '小狗'], bell: ['Bell', '铃铛'],
   'pink-flowers': ['Pink flowers', '粉花'],
 };
-const sandShedAssets = new Set(['backpack', 'family-photo', 'storage-door', 'pink-flowers']);
-
-function shedsSand({ id, asset }) {
-  if (asset) return sandShedAssets.has(asset);
-  let hash = 2166136261;
-  for (const character of id) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
-  return (hash >>> 0) % 4 === 0;
-}
-
-function sandTint(image, canvas) {
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  if (!context) return;
-  context.clearRect?.(0, 0, 8, 8);
-  context.drawImage(image, 0, 0, 8, 8);
-  const { data } = context.getImageData(0, 0, 8, 8);
-  const color = [0, 0, 0];
-  let weightSum = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    const weight = data[i + 3] / 255 * (i < 96 ? .24 : 1);
-    color[0] += data[i] * weight;
-    color[1] += data[i + 1] * weight;
-    color[2] += data[i + 2] * weight;
-    weightSum += weight;
-  }
-  if (weightSum > 0) return color.map(channel => channel / (255 * weightSum));
-}
-
 // The two imported objects keep the IDs of the published Home layout.
 const homeInteractions = new Map([
   ['storage-door', { requires: ['key'] }],
@@ -192,8 +165,6 @@ async function uploadTexture(blob) {
 
 export async function createProps(scene, { isScripted = () => false, night = { value: 0 } } = {}) {
   const props = new Map();
-  const sandEmitters = [];
-  let sandTintCanvas;
   const collected = new Set();
   const homeAssets = new Map();
   const geometry = new THREE.PlaneGeometry(1, 1, 16, 1);
@@ -271,20 +242,6 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       behavior: behaviors.has(definition.behavior) ? definition.behavior : 'bounce', requires: [], fallZone: null,
       homeInteraction: homeInteractions.get(definition.id), texture, replacement, completed: false,
       mesh, elapsed: bounceDuration, fadeTime: null };
-    if (!prop.scripted && !prop.schoolBadge && shedsSand(definition)) {
-      prop.sand = { id: prop.id };
-      try {
-        if (!sandTintCanvas) {
-          sandTintCanvas = document.createElement('canvas');
-          sandTintCanvas.width = sandTintCanvas.height = 8;
-        }
-        prop.sand.color = sandTint(texture.image, sandTintCanvas);
-        if (replacement) prop.replacementSandTint = sandTint(replacement.image, sandTintCanvas);
-      } catch {
-        // Some image sources do not expose pixels. The effect samples the scene in that case.
-      }
-      prop.originalSandTint = prop.sand.color;
-    }
     const placed = change(prop, definition);
     props.set(prop.id, prop);
     scene.add(mesh);
@@ -320,7 +277,6 @@ export async function createProps(scene, { isScripted = () => false, night = { v
 
   return {
     defaults,
-    sandEmitters,
     get activeId() { return active?.id ?? null; },
     get ridingId() { return riding?.id ?? null; },
     get nightActive() { return Boolean(nightDoor); },
@@ -431,7 +387,6 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       if (nightDoor && (editing || player.falling || propDistance(point, nightDoor) > nightExitDistance)) nightDoor = null;
       active = canInteract ? nearbyProp(props.values(), point) : null;
       const cameraS = cameraProgress * totalLength;
-      sandEmitters.length = 0;
       for (const prop of props.values()) {
         prop.elapsed = Math.min(bounceDuration, prop.elapsed + dt);
         if (prop.fadeTime !== null) prop.fadeTime = Math.min(fadeDuration, prop.fadeTime + dt);
@@ -450,16 +405,6 @@ export async function createProps(scene, { isScripted = () => false, night = { v
         uniforms.highlight.value = THREE.MathUtils.damp(uniforms.highlight.value,
           prop === active || (editing && selected === prop.id) ? 1 : 0, outlineDamping, dt);
         uniforms.outlineColor.value = editing ? editColor : warm;
-        if (prop.sand && !editing && !fading && prop.mesh.visible && prop.width >= 1 &&
-            !prop.travel && (!prop.fall?.dropped || prop.fall.settled)) {
-          const lowerEdge = pose.h - prop.height * uniforms.pulse.value / 2;
-          const { x, y, nx, ny } = worldAt(pose.s, lowerEdge);
-          Object.assign(prop.sand, { x, y, nx, ny,
-            width: Math.min(4.7, prop.width * .66) * (1 + lowerEdge / ringRadius),
-            color: prop.completed ? prop.replacementSandTint : prop.originalSandTint,
-          });
-          sandEmitters.push(prop.sand);
-        }
       }
     },
     async add(definition) {

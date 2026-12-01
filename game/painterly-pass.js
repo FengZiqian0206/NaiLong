@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { spaceWarpFragment } from './space-warp.js?v=20261201-ribbons';
+import { spaceWarpFragment } from './space-warp.js?v=20261202-surface-flow';
 
 // Keep reading the values saved by the former editor tab on this browser.
 function readPaintSettings() {

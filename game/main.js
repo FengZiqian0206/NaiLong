@@ -1,24 +1,23 @@
 import {createReview} from './extension/runtime.js?v=20261201-pigment-lift';
 import * as THREE from '../vendor/three.module.min.js';
-import { createPainterlyPass } from './painterly-pass.js?v=20261201-ribbons';
-import { createSpaceWarp } from './space-warp.js?v=20261201-ribbons';
+import { createPainterlyPass } from './painterly-pass.js?v=20261202-surface-flow';
+import { createSpaceWarp } from './space-warp.js?v=20261202-surface-flow';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js?v=20261201-overview';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, panelAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
-import { addArtwork } from './artwork.js?v=20261201-erosion';
-import { createPigmentFlow, createRingWash } from './ring-wash.js?v=20261201-erosion';
+import { addArtwork } from './artwork.js?v=20261202-surface-flow';
+import { createPigmentFlow, createRingWash } from './ring-wash.js?v=20261202-surface-flow';
 import { createFinishThreads } from './finish-threads.js?v=20261201-convergence';
 import { createCharacter } from './character.js?v=20261201-atmosphere';
 import { createCharacterActions } from './character-actions.js?v=20261201-ribbons';
 import { createFeedback } from './feedback.js?v=20261201-ribbons';
 import { createWeather } from './weather.js?v=20261201-ribbons';
-import { createBackgroundDots } from './background-dots.js?v=20261201-ribbons';
-import { createColorStreams } from './color-streams.js?v=20261201-ribbons';
-import { createFallingSand } from './falling-sand.js?v=20261201-ribbons';
+import { createBackgroundDots } from './background-dots.js?v=20261202-surface-flow';
+import { createColorStreams } from './color-streams.js?v=20261202-surface-flow';
 import { createParticlePulse } from './particle-pulse.js?v=20261201-ribbons';
 import { createPlayerTrail } from './player-trail.js?v=20261201-ribbons';
-import { createProps, propPoint } from './props.js?v=20261201-ribbons';
+import { createProps, propPoint } from './props.js?v=20261202-surface-flow';
 import { createPropEditor } from './prop-editor.js?v=20261201-overview';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
@@ -57,7 +56,6 @@ const particleUniforms = {
 };
 const updateBackgroundDots = createBackgroundDots(scene, canvas, particleUniforms);
 const updateColorStreams = createColorStreams(scene, particleUniforms);
-const updateFallingSand = createFallingSand(scene, particleUniforms);
 const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
@@ -591,7 +589,6 @@ function frame(now) {
   const boardPrompt = canInteract && !riding && !editor.active && !racePrompt ? badgeBoardPrompt() : null;
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
     canInteract && !studentPrompt && !racePrompt && !boardPrompt);
-  updateFallingSand(framed, timeSeconds, props.sandEmitters);
   homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
   const fullRing = overviewRequested || overviewBlend > 0;
   const artworkReady = updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight, fullRing, overviewBlend);
