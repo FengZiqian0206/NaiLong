@@ -76,7 +76,9 @@ test('only nearby artwork is loaded, distant strips are disposed and revisited s
   assert.ok(visible().includes('transition-1-2.jpg') && visible().includes('level2-badges-clean.png'), 'both sides of the seam render');
   move(0);
   await settle();
-  assert.ok(visible().includes(home) && visible().includes(undefined), 'the closing neutral road wraps to scene 1');
+  assert.ok(visible().includes(home) && visible().includes(undefined), 'the closing strip wraps to scene 1');
+  assert.equal(scene.children.find(mesh=>mesh.renderOrder===-3).material.uniforms.closingAmount.value,0,
+    'local framing preserves the starting artwork');
 });
 
 test('overview preloads each distant illustration once and holds the ring until local framing resumes', async t => {
@@ -106,7 +108,17 @@ test('overview preloads each distant illustration once and holds the ring until 
   assert.equal(new Set(requests).size, requests.length);
 
   const home = scene.children.find(mesh => mesh.material.uniforms.art?.value.name === 'level1-pickups-clean.png');
+  const garden = scene.children.find(mesh => mesh.material.uniforms.art?.value.name === 'level6.png');
+  const closing = scene.children.find(mesh => mesh.renderOrder === -3);
+  update(view.progress, view, 400, 400, true);
+  assert.equal(closing.material.uniforms.closingAmount.value, 1);
+  assert.equal(closing.material.uniforms.closingAmount, home.material.uniforms.fadeInAmount);
+  assert.equal(closing.material.uniforms.closingAmount, garden.material.uniforms.fadeOutAmount);
+  assert.ok(closing.material.uniforms.overlap.value > 0);
+  assert.ok(home.material.uniforms.fadeIn.value > 0 && garden.material.uniforms.fadeOut.value > 0);
+
   update(view.progress, view, 20, 24);
+  assert.equal(closing.material.uniforms.closingAmount.value, 0);
   assert.deepEqual(scene.children.filter(mesh => mesh.visible), [home]);
   assert.ok(scene.children.length < 12, 'giving control back to the local view releases distant artwork');
 });

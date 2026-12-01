@@ -4,7 +4,8 @@ import {PANELS,TRANSITIONS,LEVEL3_ENTRY_RAMP,sceneAt,transitionAt,transitionTop,
 
 // Arc-length overlaps. A longer dissolve in matching scenery softens the join
 // without having to stretch the transition or repeat its landmarks.
-const edgeBlends=[[1.2,1.2],[1.2,1.65],[4.1,1.2],[3.0,2.45],[4.0,1.2],[0,0]];
+const closingOverlap=11;
+const edgeBlends=[[1.2,1.2],[1.2,1.65],[4.1,1.2],[3.0,2.45],[4.0,1.2],[closingOverlap,closingOverlap]];
 const staggeredPanels=new Set([2,3,4,5]);
 // Keep the illustrated curbs/steps through the first few columns of their destination.
 const panelLead=[0,0,1.65,2.6,.4,0];
@@ -197,6 +198,43 @@ const transitionPaint=`
     return color;
   }`;
 
+const closingPaint=`
+  uniform float closingAmount,overlap;
+  uniform vec3 garden[4],home[4];
+
+  float grainSeed(vec2 cell){
+    return fract(sin(dot(cell,vec2(89.1,117.7)))*43758.5453);
+  }
+
+  float paperNoise(vec2 p){
+    vec2 cell=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(grainSeed(cell),grainSeed(cell+vec2(1,0)),f.x),
+      mix(grainSeed(cell+vec2(0,1)),grainSeed(cell+vec2(1)),f.x),f.y);
+  }
+
+  vec4 paint(vec2 uv){
+    vec2 point=uv*vec2(12.,7.);
+    float cloud=.76*paperNoise(point)+.24*paperNoise(point*2.8+3.);
+    float distance=clamp((uv.x-overlap)/(1.-2.*overlap),0.,1.);
+    float crossing=smoothstep(.03,.97,distance+(cloud-.5)*.24*sin(3.14159*distance));
+    float height=mix(-12.,30.,uv.y);
+    float fogHeight=height+(cloud-.5)*3.9;
+    vec3 foundation=mix(garden[0],home[0],crossing);
+    vec3 foliage=mix(garden[1],home[1],crossing);
+    vec3 sky=mix(garden[2],home[2],crossing);
+    vec3 light=mix(garden[3],home[3],crossing);
+    vec3 wash=mix(foundation,foliage,smoothstep(-4.,5.,fogHeight));
+    wash=mix(wash,sky,smoothstep(7.,22.,fogHeight));
+    float reflectedLight=(1.-smoothstep(.05,3.8,abs(height+(cloud-.5)*.9)))*
+      (.55+.27*paperNoise(point*vec2(2.,.8)));
+    wash=mix(wash,light,reflectedLight)*(.83+.28*cloud);
+    float feather=smoothstep(-11.8,-3.8,fogHeight)*(1.-smoothstep(12.,29.6,fogHeight));
+    feather*=smoothstep(-12.,-10.,height)*(1.-smoothstep(28.,30.,height));
+    float ends=smoothstep(0.,overlap,uv.x)*smoothstep(0.,overlap,1.-uv.x);
+    return vec4(wash,closingAmount*feather*ends);
+  }`;
+
 // Every artwork strip lies between two rays from the center of the ring.
 // Project the four corners of the actual, rotated camera onto that same arc.
 function viewportArc({x,y,angle},width,height) {
@@ -256,6 +294,7 @@ const nightPaint=`
 export async function addArtwork(scene,initialView,initialWidth,initialHeight,{night={value:0}}={}) {
   const loader=new THREE.TextureLoader();
   const nightTime={value:0};
+  const closingAmount={value:0};
   function meshStrip(start,end,column,uniforms,fragment,renderOrder=0) {
     const vertices=[],uv=[],warp=[],indices=[];
     const columns=Math.ceil((end-start)/.25);
@@ -327,12 +366,14 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
       fadeIn:{value:edgeBlends[previous.index][1]/length},
       fadeDelay:{value:panelLead[index]/length},
       fadeOut:{value:(edgeBlends[next.index][0]+(source.artWidth?lakeApproach:0))/length},
+      fadeInAmount:index===0?closingAmount:{value:1},
+      fadeOutAmount:index===PANELS.length-1?closingAmount:{value:1},
       stagger:{value:Number(staggeredPanels.has(index))},
       floorUV:{value:1-baseline/source.height},
       stationDeparture:{value:Number(index===4)},
     },`
       uniform sampler2D art,mask;
-      uniform float hasMask,fadeIn,fadeDelay,fadeOut,stagger,floorUV,stationDeparture;
+      uniform float hasMask,fadeIn,fadeDelay,fadeOut,fadeInAmount,fadeOutAmount,stagger,floorUV,stationDeparture;
       uniform vec2 sourceBand;
       uniform vec4 lakeMap;
       ${edgePaint}
@@ -361,7 +402,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
           float pathFade=smoothstep(fadeOut*.3,fadeOut*1.23,1.-uv.x);
           outgoing=mix(outgoing,pathFade,pavement);
         }
-        float edgeFade=incoming*outgoing;
+        float edgeFade=mix(1.,incoming,fadeInAmount)*mix(1.,outgoing,fadeOutAmount);
         float black=min(texture2D(mask,uv).r,
           min(texture2D(mask,uv+vec2(0.,.004)).r,texture2D(mask,uv-vec2(0.,.004)).r));
         // Raised platforms retain their visible contact surfaces; the two
@@ -376,6 +417,17 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
     const {index,groundStart,end}=transition;
     const start=transition.start-(index===2?lakeApproach:0);
     const top=s=>transitionTop(transition,s);
+    if(index===PANELS.length-1) {
+      // Low-frequency colors match the painted skies, rail heights and stone
+      // either side of the closing arc. The world wash remains visible through it.
+      const colors=hexes=>hexes.map(hex=>new THREE.Color(hex));
+      return meshStrip(stripStart,stripEnd,s=>[top(s)-12,top(s)+30],{
+        closingAmount,
+        overlap:{value:closingOverlap/(stripEnd-stripStart)},
+        garden:{value:colors(['#415375','#b29aca','#a8a1d0','#efb8ae'])},
+        home:{value:colors(['#394446','#635545','#4c5847','#ceaa87'])},
+      },closingPaint,-3);
+    }
     if(!art) return neutralRoad(groundStart,end,top);
     const [entry,exit]=registrations[index];
     const before=PANELS[index],after=PANELS[index+1];
@@ -437,8 +489,11 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
   });
   for(const transition of TRANSITIONS) {
     const {index,image}=transition;
-    const start=image?transition.start-edgeBlends[index][0]*1.28-(index===2?lakeApproach:0):transition.groundStart;
-    const end=image?transition.end+panelLead[index+1]+edgeBlends[index][1]*1.28:transition.end;
+    const closing=index===PANELS.length-1;
+    const start=closing?transition.start-closingOverlap
+      :image?transition.start-edgeBlends[index][0]*1.28-(index===2?lakeApproach:0):transition.groundStart;
+    const end=closing?transition.end+closingOverlap
+      :image?transition.end+panelLead[index+1]+edgeBlends[index][1]*1.28:transition.end;
     strips.push({start,end,files:image?[image]:[],build:art=>buildTransition(transition,start,end,art)});
   }
 
@@ -465,6 +520,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
   let overviewLoad=null;
   function update(progress,view,width,height,overview=false,initial=false) {
     nightTime.value=performance.now()*.001;
+    closingAmount.value=overview?THREE.MathUtils.smoothstep(Math.min(width,height),42,76):0;
     const s=progress*WORLD.totalLength;
     const arc=viewportArc(view,width,height);
     const firstFrame=initial?[]:null;

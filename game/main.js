@@ -1,11 +1,13 @@
 import {createReview} from './extension/runtime.js';
 import * as THREE from '../vendor/three.module.min.js';
-import { createPainterlyPass } from './painterly-pass.js?v=20261201-overview';
+import { createPainterlyPass } from './painterly-pass.js?v=20261201-convergence';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js?v=20261201-overview';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, panelAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
-import { addArtwork } from './artwork.js?v=20261201-overview';
+import { addArtwork } from './artwork.js?v=20261201-convergence';
+import { createRingWash } from './ring-wash.js?v=20261201-convergence';
+import { createFinishThreads } from './finish-threads.js?v=20261201-convergence';
 import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261127b';
@@ -36,6 +38,8 @@ renderer.info.autoReset = false;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9bb3a1');
 const homeNight = { value: 0 };
+const updateRingWash = createRingWash(scene, homeNight);
+const finishThreads = createFinishThreads(scene);
 const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
@@ -69,6 +73,7 @@ let paused = false, started = false, finished = false;
 let last = performance.now(), accumulator = 0;
 let overviewRequested = false, overviewBlend = 0, overviewAngle = 0, overviewDuration = 1.25;
 let overviewLoad = null, overviewReady = false, overviewStarted = 0;
+let finaleTime = 0;
 
 function requestOverview(enabled, duration = 1.25) {
   if (overviewBlend === 0 || overviewBlend === 1) {
@@ -84,6 +89,7 @@ function resetOverview() {
   overviewBlend = 0;
   overviewLoad = null;
   overviewReady = false;
+  finaleTime = 0;
 }
 
 function material(color, opacity = 1) {
@@ -471,6 +477,14 @@ function frame(now) {
     : Math.max(0, overviewBlend - delta / overviewDuration);
   const framed = frameWholeRing(localFrame, localWidth, localViewHeight, overviewBlend, overviewAngle);
   const { viewWidth, viewHeight } = framed;
+  // Reveal the strokes as the automatic pullback opens up the ring.
+  const growthSeconds = 4.6;
+  if (finished && !paused && overviewBlend >= .64) {
+    finaleTime = Math.min(growthSeconds, finaleTime + delta);
+  }
+  const finishGrowth = finaleTime / growthSeconds;
+  finishThreads.update(finishGrowth);
+  updateRingWash(framed, THREE.MathUtils.smoothstep(finishGrowth, .82, 1));
   camera.position.set(framed.x, framed.y, 100);
   camera.rotation.z = framed.angle;
   if (camera.right !== viewWidth / 2 || camera.top !== viewHeight / 2) {
@@ -555,7 +569,7 @@ function frame(now) {
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
     elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: Boolean(painterly),
-    overview: overviewRequested, overviewBlend,
+    overview: overviewRequested, overviewBlend, finishGrowth,
     falling: player.falling, fallLocked: cameraPose.fallLocked, cameraLift: cameraPose.lift,
     respawns: player.respawnId, respawnScene: player.respawnScene + 1,
     fullscreen: Boolean(document.fullscreenElement),
