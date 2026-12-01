@@ -22,6 +22,7 @@ const fragmentShader = `
   uniform float brushScale, strokeVisibility;
   uniform float paintAmount, brushSize, edgeAmount, toneAmount, grainAmount;
   uniform vec2 worldRight, worldUp;
+  uniform vec3 playerFocus;
   varying vec2 sampleUV;
   varying vec2 worldPosition;
 
@@ -139,7 +140,13 @@ const fragmentShader = `
     float grouped = (floor(band) + smoothstep(.16, .84, fract(band))) / 13.;
     float mids = smoothstep(.06, .22, value) * (1. - smoothstep(.78, 1.03, value));
     paint += (grouped - value) * mids * mix(.67, .25, contour) * toneAmount;
-    paint = max(vec3(0.), mix(base, paint, paintAmount));
+    // Preserve the small silhouette even with a strong stored paint preset.
+    float strength = paintAmount;
+    if (playerFocus.z > 0.) {
+      vec2 offset = (worldPosition - playerFocus.xy) / playerFocus.z;
+      strength *= mix(.22, 1., smoothstep(2.4, 6.0, dot(offset, offset)));
+    }
+    paint = max(vec3(0.), mix(base, paint, strength));
 
     gl_FragColor = vec4(paint * paint, 1.);
     #include <colorspace_fragment>
@@ -164,6 +171,7 @@ export function createPainterlyPass(renderer) {
     worldOrigin: { value: new THREE.Vector2() },
     worldRight: { value: new THREE.Vector2() },
     worldUp: { value: new THREE.Vector2() },
+    playerFocus: { value: new THREE.Vector3() },
   };
   for (const [key, value] of Object.entries(settings)) uniforms[key] = { value };
   const material = new THREE.ShaderMaterial({
@@ -195,7 +203,7 @@ export function createPainterlyPass(renderer) {
       target.setSize(width, height);
       uniforms.pixelSize.value.set(1 / width, 1 / height);
     },
-    render(scene, camera) {
+    render(scene, camera, focus, radius = 0) {
       const c = Math.cos(camera.rotation.z), s = Math.sin(camera.rotation.z);
       const halfWidth = (camera.right - camera.left) / 2, halfHeight = (camera.top - camera.bottom) / 2;
       uniforms.worldOrigin.value.set(camera.position.x, camera.position.y);
@@ -203,6 +211,8 @@ export function createPainterlyPass(renderer) {
       uniforms.worldUp.value.set(-s * halfHeight, c * halfHeight);
       const localHalfHeight = Math.max(14, 20 * halfHeight / halfWidth);
       const distanceFade = THREE.MathUtils.smoothstep(halfHeight - localHalfHeight, 6, 61);
+      if (focus && distanceFade < .9) uniforms.playerFocus.value.set(focus.x, focus.y, radius);
+      else uniforms.playerFocus.value.z = 0;
       const localScale = 1 - .19 * THREE.MathUtils.smoothstep(halfHeight, 14, 28);
       uniforms.brushScale.value = Math.max(.75, buffer.y / 720) * THREE.MathUtils.lerp(localScale, .44, distanceFade);
       uniforms.strokeVisibility.value = 1 - distanceFade;

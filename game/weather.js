@@ -1,16 +1,17 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { WORLD } from './world.js?v=20261123b';
 
-// Density, wind, rain length, and storm lead time in level order.
-const clear = [0, 0, .62, 0];
+const clear = { rain: 0, wind: 0, fallLength: .62, storm: 0, tint: new THREE.Color('#c5dfba') };
 const climates = [
   clear,
-  [.42, .25, .87, 0],
-  [.75, .82, 1.16, 0],
-  [.38, 0, .84, 2.8],
-  [.44, .72, .92, 3.6],
-  [.21, 0, .48, 0],
+  { rain: .42, wind: .25, fallLength: .87, storm: 0, tint: new THREE.Color('#b3dcff') },
+  { rain: .75, wind: .82, fallLength: 1.16, storm: 0, tint: new THREE.Color('#dabaff') },
+  { rain: .38, wind: 0, fallLength: .84, storm: 1, tint: new THREE.Color('#f9aa93') },
+  { rain: .44, wind: .72, fallLength: .92, storm: .9, tint: new THREE.Color('#91e1e8') },
+  { rain: .21, wind: 0, fallLength: .48, storm: 0, tint: new THREE.Color('#eebbeb') },
 ];
+const firstStrike = 1.85;
+const longestStormInterval = 5.4;
 
 const particleVertex = `
   attribute vec4 seed;
@@ -123,9 +124,9 @@ const lightningFragment = `
 
 export function createWeather(scene) {
   const uniforms = {
-    rain: { value: 0 }, wind: { value: 0 }, fallLength: { value: clear[2] },
+    rain: { value: 0 }, wind: { value: 0 }, fallLength: { value: clear.fallLength },
     time: { value: 0 }, drift: { value: 0 }, aspect: { value: 1 }, travel: { value: 0 },
-    rainColor: { value: new THREE.Color('#bfd6ee') },
+    rainColor: { value: clear.tint.clone() },
     windColor: { value: new THREE.Color('#d5c8cf') },
   };
   const quad = new THREE.PlaneGeometry();
@@ -167,20 +168,21 @@ export function createWeather(scene) {
   particles.visible = lightning.visible = false;
   scene.add(particles, lightning);
 
-  let lastScene = null, stormAge = 0, strikeAt = 0, sinceStrike = Infinity;
+  let stormCharge = 0, strikeAt = firstStrike, sinceStrike = Infinity;
   let strikeCount = 0;
   const state = { rain: 0, wind: 0, flash: 0, storm: false, strike: false };
-  return ({ sceneIndex, delta, hidden, frame }) => {
+  const targetTint = new THREE.Color();
+  const { lerp } = THREE.MathUtils;
+  return ({ sceneIndex, mixToNext = 0, delta, hidden, frame }) => {
     const climate = climates[sceneIndex] ?? clear;
+    const next = climates[(sceneIndex + 1) % climates.length] ?? climate;
+    const storm = lerp(climate.storm, next.storm, mixToNext);
     state.strike = false;
-    state.storm = !hidden && climate[3] > 0;
-    if (hidden || sceneIndex !== lastScene) {
-      stormAge = 0;
-      strikeAt = climate[3];
-      sinceStrike = Infinity;
-    }
-    lastScene = hidden ? null : sceneIndex;
+    state.storm = !hidden && storm > .005;
     if (hidden) {
+      stormCharge = 0;
+      strikeAt = firstStrike;
+      sinceStrike = Infinity;
       uniforms.rain.value = uniforms.wind.value = 0;
       state.rain = state.wind = state.flash = 0;
       particles.visible = lightning.visible = false;
@@ -188,9 +190,11 @@ export function createWeather(scene) {
     }
 
     const ease = 1 - Math.exp(-8 * delta);
-    state.rain = uniforms.rain.value = THREE.MathUtils.lerp(uniforms.rain.value, climate[0], ease);
-    state.wind = uniforms.wind.value = THREE.MathUtils.lerp(uniforms.wind.value, climate[1], ease);
-    uniforms.fallLength.value = THREE.MathUtils.lerp(uniforms.fallLength.value, climate[2], ease);
+    state.rain = uniforms.rain.value = lerp(state.rain, lerp(climate.rain, next.rain, mixToNext), ease);
+    state.wind = uniforms.wind.value = lerp(state.wind, lerp(climate.wind, next.wind, mixToNext), ease);
+    uniforms.fallLength.value = lerp(uniforms.fallLength.value, lerp(climate.fallLength, next.fallLength, mixToNext), ease);
+    targetTint.copy(climate.tint).lerp(next.tint, mixToNext);
+    uniforms.rainColor.value.lerp(targetTint, ease);
     uniforms.time.value += delta;
     uniforms.drift.value += delta * state.wind * .33;
     uniforms.aspect.value = frame.viewWidth / frame.viewHeight;
@@ -200,21 +204,26 @@ export function createWeather(scene) {
     particles.rotation.z = frame.angle;
     particles.scale.setScalar(frame.viewHeight);
 
+    // Charge by storm strength so crossing a region boundary preserves the cadence.
+    sinceStrike += delta;
     if (state.storm) {
-      stormAge += delta;
-      sinceStrike += delta;
-      if (stormAge >= strikeAt) {
+      stormCharge += delta * storm;
+      if (stormCharge >= strikeAt) {
         state.strike = true;
         sinceStrike = 0;
         strikeCount += 1;
         stormUniforms.where.value = .18 + .63 * (.5 + .5 * Math.sin(strikeCount * 7.37));
-        strikeAt = stormAge + 7 + 3 * (.5 + .5 * Math.sin(strikeCount * 5.13));
+        stormCharge -= strikeAt;
+        strikeAt = 3.6 + 1.2 * (.5 + .5 * Math.sin(strikeCount * 5.13));
       }
+    } else if (sinceStrike >= longestStormInterval) {
+      stormCharge = 0;
+      strikeAt = firstStrike;
     }
     // One localized flash per strike, followed by a longer soft afterglow.
-    const flash = state.storm ? (1 - Math.exp(-sinceStrike * 33)) * Math.exp(-sinceStrike * 5.4) : 0;
+    const flash = state.storm ? storm * (1 - Math.exp(-sinceStrike * 33)) * Math.exp(-sinceStrike * 5.4) : 0;
     state.flash = stormUniforms.flash.value = flash;
-    stormUniforms.bolt.value = state.storm ? Math.exp(-sinceStrike * 15) : 0;
+    stormUniforms.bolt.value = state.storm ? storm * Math.exp(-sinceStrike * 15) : 0;
     lightning.visible = flash > .008 || stormUniforms.bolt.value > .008;
     lightning.position.set(frame.x, frame.y, .72);
     lightning.rotation.z = frame.angle;

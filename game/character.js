@@ -150,13 +150,13 @@ export async function createCharacter(scene, radius) {
       uniform float weights[${crops.length}], time;
       uniform vec3 eyes, sceneLight;
       varying vec2 spriteUV;
-      vec4 readFrame(int index, vec2 point) {
+      vec4 readFrame(int index, vec2 point, float bias) {
         vec4 box = frameBoxes[index];
         vec2 uv = box.xy + clamp(point, .001, .999) * box.zw;
         vec4 color;
-        if (index < 3) color = texture2D(walkSheet, uv);
-        else if (index < 9) color = texture2D(jumpSheet, uv);
-        else color = texture2D(interactSheet, uv);
+        if (index < 3) color = texture2D(walkSheet, uv, bias);
+        else if (index < 9) color = texture2D(jumpSheet, uv, bias);
+        else color = texture2D(interactSheet, uv, bias);
         // Recover the straight paint color after alpha-weighted mip filtering.
         color.rgb /= max(color.a, .002);
         return color;
@@ -170,6 +170,8 @@ export async function createCharacter(scene, radius) {
         vec4 result = vec4(0.);
         const vec3 luminance = vec3(.2126, .7152, .0722);
         vec3 reflectedLight = sceneLight / max(.01, dot(sceneLight, luminance));
+        float pixelFootprint = max(length(dFdx(spriteUV)), length(dFdy(spriteUV)));
+        float closeDetail = 1. - smoothstep(.048, .105, pixelFootprint);
         // The paint moves slowly behind the anchored eyes and silhouette.
         vec2 flow = .028 * vec2(
           sin(6.8 * spriteUV.y - 3.2 * spriteUV.x - time * .82),
@@ -181,8 +183,8 @@ export async function createCharacter(scene, radius) {
             align(spriteUV.x, eyes.x, eyes.y, local.x, local.y),
             spriteUV.y < eyes.z ? spriteUV.y * local.z / eyes.z :
               mix(local.z, 1., (spriteUV.y - eyes.z) / (1. - eyes.z)));
-          vec4 color = readFrame(i, q);
-          vec4 shifted = readFrame(i, q + flow);
+          vec4 color = readFrame(i, q, 0.);
+          vec4 shifted = readFrame(i, q + flow, 0.);
           float edge = min(min(q.x, 1. - q.x), min(q.y, 1. - q.y));
           float eyeDist = length(vec2(
             min(abs(q.x - local.x), abs(q.x - local.y)) / .10, (q.y - local.z) / .145));
@@ -191,6 +193,14 @@ export async function createCharacter(scene, radius) {
           color.rgb = mix(color.rgb, shifted.rgb, .53 * painted);
           color.rgb *= mix(vec3(1.), vec3(1. + .05 * sin(time * 1.0 + 6. * q.x),
             1. + .03 * cos(time * .74 - 5. * q.y), 1. - .055 * sin(time * 1.0 + 6. * q.x)), painted);
+          if (closeDetail > 0.) {
+            // Bring out the painted features while keeping filtered transparency on the edge.
+            vec4 soft = readFrame(i, q, 1.35);
+            float solid = smoothstep(.80, .99, min(color.a, soft.a));
+            vec3 detail = clamp(color.rgb - soft.rgb, -.16, .16);
+            float valueContrast = (dot(color.rgb, luminance) - .45) * .14;
+            color.rgb += solid * closeDetail * (.48 * detail + valueContrast);
+          }
           vec3 linearColor = sRGBTransferEOTF(vec4(clamp(color.rgb, 0., 1.), 1.)).rgb;
           // The cool brushstrokes pick up nearby light while the eyes and edge keep their paint.
           float coolPigment = smoothstep(.02, .23, color.b - min(color.r, color.g));
@@ -199,7 +209,9 @@ export async function createCharacter(scene, radius) {
           result += vec4(linearColor * color.a, color.a) * weights[i];
         }
         if (result.a < .008) discard;
-        gl_FragColor = vec4(result.rgb / result.a, .90 * result.a);
+        // Firm up the existing silhouette without growing it or adding a dark stroke.
+        float contour = mix(result.a, smoothstep(0., 1., result.a), .36 * closeDetail);
+        gl_FragColor = vec4(result.rgb / result.a, .90 * contour);
         #include <colorspace_fragment>
       }`,
   });

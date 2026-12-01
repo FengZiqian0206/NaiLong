@@ -27,19 +27,21 @@ test('the fixed filter restores legacy settings, including disabled, and handles
   try {
     const pass = createPainterlyPass(renderer);
     pass.resize();
-    pass.render(new Scene(), camera);
+    pass.render(new Scene(), camera, { x: 4, y: 7 }, .62);
     assert.deepEqual(
       ['paintAmount', 'brushSize', 'edgeAmount', 'toneAmount', 'grainAmount'].map(key => uniforms[key].value),
       [.32, 1.27, 0, .54, 1.49],
     );
     assert.equal(uniforms.strokeVisibility.value, 1);
+    assert.deepEqual(uniforms.playerFocus.value.toArray(), [4, 7, .62]);
 
     camera.top = 190;
     camera.bottom = -190;
     camera.left = -325;
     camera.right = 325;
-    pass.render(new Scene(), camera);
+    pass.render(new Scene(), camera, { x: 4, y: 7 }, .62);
     assert.equal(uniforms.strokeVisibility.value, 0);
+    assert.equal(uniforms.playerFocus.value.z, 0);
 
     saved = '{"paintAmount":0}';
     assert.equal(createPainterlyPass(renderer), null);

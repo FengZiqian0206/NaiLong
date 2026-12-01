@@ -1,6 +1,6 @@
 import {createReview} from './extension/runtime.js';
 import * as THREE from '../vendor/three.module.min.js';
-import { createPainterlyPass } from './painterly-pass.js?v=20261201-convergence';
+import { createPainterlyPass } from './painterly-pass.js?v=20261201-atmosphere';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js?v=20261201-overview';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
@@ -8,10 +8,11 @@ import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, panelAt, trans
 import { addArtwork } from './artwork.js?v=20261201-weather';
 import { createRingWash } from './ring-wash.js?v=20261201-convergence';
 import { createFinishThreads } from './finish-threads.js?v=20261201-convergence';
-import { createCharacter } from './character.js?v=20261127b';
+import { createCharacter } from './character.js?v=20261201-atmosphere';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261201-weather';
-import { createWeather } from './weather.js?v=20261201-weather';
+import { createWeather } from './weather.js?v=20261201-atmosphere';
+import { createBackgroundDots } from './background-dots.js?v=20261201-atmosphere';
 import { createProps, propPoint } from './props.js?v=20261201-photo';
 import { createPropEditor } from './prop-editor.js?v=20261201-overview';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
@@ -42,6 +43,7 @@ const homeNight = { value: 0 };
 const updateRingWash = createRingWash(scene, homeNight);
 const finishThreads = createFinishThreads(scene);
 const updateWeather = createWeather(scene);
+const updateBackgroundDots = createBackgroundDots(scene);
 const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
@@ -487,6 +489,7 @@ function frame(now) {
   const finishGrowth = finaleTime / growthSeconds;
   finishThreads.update(finishGrowth);
   updateRingWash(framed, THREE.MathUtils.smoothstep(finishGrowth, .82, 1));
+  updateBackgroundDots(framed, now * .001);
   camera.position.set(framed.x, framed.y, 100);
   camera.rotation.z = framed.angle;
   if (camera.right !== viewWidth / 2 || camera.top !== viewHeight / 2) {
@@ -551,7 +554,8 @@ function frame(now) {
   }
   const panel = panelAt(routePosition);
   const weather = updateWeather({
-    sceneIndex: panel?.index ?? null,
+    sceneIndex: lightScene,
+    mixToNext: blend,
     delta: paused ? 0 : delta,
     hidden: fullRing || finished,
     frame: framed,
@@ -571,7 +575,7 @@ function frame(now) {
   }
   updateRouteHud(now);
   renderer.info.reset();
-  if (painterly) painterly.render(scene, camera);
+  if (painterly) painterly.render(scene, camera, hero.visible ? hero.position : null, WORLD.radius);
   else renderer.render(scene, camera);
   if (debug) canvas.dataset.diagnostics = JSON.stringify({
     review: review.diagnostics(), x: player.x, y: player.y, grounded: player.grounded, groundId: player.groundId, jumps: player.jumps, airJumpUsed: player.airJumpUsed,
