@@ -16,7 +16,7 @@ function particleRandom(seed) {
 
 function addParticleLayer(scene, name, geometry, materialOptions, renderOrder) {
   const cloud = new THREE.Points(geometry, new THREE.ShaderMaterial({
-    transparent: true, depthTest: false, depthWrite: false, ...materialOptions,
+    transparent: true, depthWrite: false, ...materialOptions,
   }));
   cloud.name = name;
   cloud.renderOrder = renderOrder;
@@ -74,9 +74,9 @@ function createRisingPlumes(scene, shared) {
           return;
         }
 
-        float pocket = .5 + .5 * sin(angle * 21. + curl * .6 - age * 1.5);
-        float depthPocket = .5 + .5 * cos(depth * 19. + angle * 3. - seconds * .14);
-        float density = mix(.25, .78, pocket * depthPocket);
+        float ribbon = .5 + .5 * sin(angle * 24. + depth * 9. + .82 * curl - age * 2.2);
+        float pocket = .5 + .5 * sin(angle * 9. - depth * 12. + .38 * sin(seconds * .16 + angle * 20.));
+        float density = mix(.20, 1., pow(ribbon, 3.4) * (.56 + .44 * pocket));
         float life = smoothstep(.01, .23, age) * (1. - smoothstep(.63, .99, age));
         float height = source + lift;
         float aboveRoad = .43 + .57 * smoothstep(1., 10., height);
@@ -106,7 +106,7 @@ function createRisingPlumes(scene, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, 10.05);
+  }, .26);
 }
 
 // A strip of world cells follows the long axis of the viewport. Each column
@@ -212,7 +212,7 @@ function createParticleGrid(scene, canvas, name, shared, pixelSpacing, padding, 
     uniforms.zoomBlend.value = blend;
   }
 
-  return update;
+  return { cloud, update };
 }
 
 function createRisingGrid(scene, canvas, shared) {
@@ -274,7 +274,7 @@ function createRisingGrid(scene, canvas, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, 10);
+  }, .24);
 }
 
 function createVortices(scene, shared) {
@@ -317,16 +317,16 @@ function createVortices(scene, shared) {
         float arm = floor(seed * 2.) * 3.14159265;
         float width = fract(seed * 2.) - .5;
         float angle = heading + arm + direction * (seconds * .41 + 4.7 * age)
-          + width * (1.22 + 1.27 * age) + .21 * sin(age * 12. + sector);
+          + width * (.36 + .77 * age) + .21 * sin(age * 12. + sector);
         float reach = (11.4 + 3.2 * cos(sector * 1.66)) * mix(1.27, 1.45, overview);
         float radius = mix(.34, reach, age) + width * 1.3;
         vec2 offset = vec2(cos(angle), sin(angle));
         vec2 world = center + offset * radius;
         vec3 pigment = sourcePigment(projectWorld(center + offset * radius * .56, -1.5));
-        float centerLight = 1. - smoothstep(0., .50, abs(width));
-        tint = mix(pigment * .61, pigment * 1.22 + vec3(.09, .13, .17), centerLight);
+        float lip = 1. - smoothstep(.02, .47, abs(width));
+        tint = mix(pigment * .52, pigment * 1.31 + vec3(.11, .15, .19), lip);
         opacity = smoothstep(.05, .27, age) * (1. - smoothstep(.63, .99, age)) *
-          mix(.21, .64, centerLight) * mix(1., .85, overview);
+          mix(.18, .72, lip) * mix(1., .85, overview);
         gl_PointSize = mix(1.65, 3.95, seed * seed);
         world += particlePush(world);
         gl_Position = projectWorld(world, -1.5);
@@ -342,7 +342,7 @@ function createVortices(scene, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, 10.1);
+  }, .27);
 }
 
 function createForegroundPigment(scene, canvas, shared) {
@@ -404,7 +404,7 @@ function createForegroundPigment(scene, canvas, shared) {
         #include <colorspace_fragment>
       }
     `,
-  }, 10.4);
+  }, .58);
 }
 
 export function createBackgroundDots(scene, canvas, particleUniforms = createParticlePushUniforms()) {
@@ -417,29 +417,17 @@ export function createBackgroundDots(scene, canvas, particleUniforms = createPar
     ringRadius: { value: WORLD.ringRadius },
     overview: { value: 0 },
   };
-  // Capture the artwork once before props, even though the particles
-  // themselves are composited over props and actors.
-  const captureGeometry = new THREE.BufferGeometry();
-  captureGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
-  captureGeometry.setDrawRange(0, 0);
-  const capture = new THREE.Mesh(captureGeometry, new THREE.MeshBasicMaterial({
-    transparent: true, colorWrite: false, depthTest: false, depthWrite: false,
-  }));
-  capture.name = 'Particle backdrop capture';
-  capture.frustumCulled = false;
-  capture.renderOrder = .24;
-  sampleBackdrop(capture, shared);
-  scene.add(capture);
-  const updateRising = createRisingGrid(scene, canvas, shared);
+  const rising = createRisingGrid(scene, canvas, shared);
+  sampleBackdrop(rising.cloud, shared);
   createRisingPlumes(scene, shared);
   createVortices(scene, shared);
-  const updateForeground = createForegroundPigment(scene, canvas, shared);
+  const foreground = createForegroundPigment(scene, canvas, shared);
 
   return (framed, timeSeconds) => {
     shared.pushPadding.value = shared.particlePulseCount.value > 0 ? pulsePadding : 0;
     shared.seconds.value = timeSeconds;
     shared.overview.value = framed.overviewBlend ?? 0;
-    updateRising(framed);
-    updateForeground(framed);
+    rising.update(framed);
+    foreground.update(framed);
   };
 }

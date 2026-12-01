@@ -24,6 +24,33 @@ const homeNames = {
   'storage-door': ['Storage door', '柜门'], dog: ['Dog', '小狗'], bell: ['Bell', '铃铛'],
   'pink-flowers': ['Pink flowers', '粉花'],
 };
+const sandShedAssets = new Set(['backpack', 'family-photo', 'storage-door', 'pink-flowers']);
+
+function shedsSand({ id, asset }) {
+  if (asset) return sandShedAssets.has(asset);
+  let hash = 2166136261;
+  for (const character of id) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+  return (hash >>> 0) % 4 === 0;
+}
+
+function sandTint(image, canvas) {
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return;
+  context.clearRect?.(0, 0, 8, 8);
+  context.drawImage(image, 0, 0, 8, 8);
+  const { data } = context.getImageData(0, 0, 8, 8);
+  const color = [0, 0, 0];
+  let weightSum = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const weight = data[i + 3] / 255 * (i < 96 ? .24 : 1);
+    color[0] += data[i] * weight;
+    color[1] += data[i + 1] * weight;
+    color[2] += data[i + 2] * weight;
+    weightSum += weight;
+  }
+  if (weightSum > 0) return color.map(channel => channel / (255 * weightSum));
+}
+
 // The two imported objects keep the IDs of the published Home layout.
 const homeInteractions = new Map([
   ['storage-door', { requires: ['key'] }],
@@ -101,29 +128,19 @@ const vertexShader = `
 
 const fragmentShader = `
   uniform sampler2D art;
-  uniform float highlight, dissolve, night;
+  uniform float highlight, opacity, night;
   uniform vec3 outlineColor;
   varying vec2 spriteUV;
   varying vec2 worldSize;
   ${outlineGLSL}
   void main() {
-    float coverage = 1.;
-    if (dissolve > 0.) {
-      vec2 uv = clamp(spriteUV, 0., 1.);
-      vec2 cells = clamp(floor(worldSize * 8.), 9., 48.);
-      vec2 cell = floor(uv * cells);
-      float grain = fract(sin(dot(cell, vec2(141.71, 37.23))) * 43758.5453);
-      float release = .69 * grain + .31 * (1. - uv.x);
-      coverage = smoothstep(dissolve - .07, dissolve + .04, release);
-      if (coverage < .005) discard;
-    }
     vec4 color = readArt(spriteUV);
     vec3 paint = sRGBTransferEOTF(vec4(clamp(color.rgb / max(color.a, .002), 0., 1.), 1.)).rgb;
     paint = mix(paint, paint * vec3(.46, .54, .79) + vec3(.009, .016, .040), night);
     float rim = outlineRim(color.a);
     float alpha = color.a + rim;
     if (alpha < .005) discard;
-    gl_FragColor = vec4((paint * color.a + outlineColor * rim) / alpha, alpha * coverage);
+    gl_FragColor = vec4((paint * color.a + outlineColor * rim) / alpha, alpha * opacity);
     #include <colorspace_fragment>
   }`;
 
@@ -165,6 +182,8 @@ async function uploadTexture(blob) {
 
 export async function createProps(scene, { isScripted = () => false, night = { value: 0 } } = {}) {
   const props = new Map();
+  const sandEmitters = [];
+  let sandTintCanvas;
   const collected = new Set();
   const homeAssets = new Map();
   const geometry = new THREE.PlaneGeometry(1, 1, 16, 1);
@@ -233,7 +252,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
     const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { art: { value: texture }, bounds: { value: new THREE.Vector4() }, pulse: { value: 1 },
         orbitOrigin: { value: new THREE.Vector2() }, orbitTurn: { value: 0 }, night,
-        highlight: { value: 0 }, dissolve: { value: 0 }, outlineColor: { value: warm } }, vertexShader, fragmentShader });
+        highlight: { value: 0 }, opacity: { value: 1 }, outlineColor: { value: warm } }, vertexShader, fragmentShader });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = definition.asset ? .5 : .6;
@@ -242,6 +261,20 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       behavior: behaviors.has(definition.behavior) ? definition.behavior : 'bounce', requires: [], fallZone: null,
       homeInteraction: homeInteractions.get(definition.id), texture, replacement, completed: false,
       mesh, elapsed: bounceDuration, fadeTime: null };
+    if (!prop.scripted && !prop.schoolBadge && shedsSand(definition)) {
+      prop.sand = { id: prop.id };
+      try {
+        if (!sandTintCanvas) {
+          sandTintCanvas = document.createElement('canvas');
+          sandTintCanvas.width = sandTintCanvas.height = 8;
+        }
+        prop.sand.color = sandTint(texture.image, sandTintCanvas);
+        if (replacement) prop.replacementSandTint = sandTint(replacement.image, sandTintCanvas);
+      } catch {
+        // Some image sources do not expose pixels. The effect samples the scene in that case.
+      }
+      prop.originalSandTint = prop.sand.color;
+    }
     const placed = change(prop, definition);
     props.set(prop.id, prop);
     scene.add(mesh);
@@ -277,6 +310,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
 
   return {
     defaults,
+    sandEmitters,
     get activeId() { return active?.id ?? null; },
     get ridingId() { return riding?.id ?? null; },
     get nightActive() { return Boolean(nightDoor); },
@@ -361,13 +395,6 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       if ((target.motion || target.behavior === 'bounce') && target.elapsed >= bounceDuration) target.elapsed = 0;
       return null;
     },
-    pickupVisual(id) {
-      const prop = props.get(id);
-      if (!prop?.mesh.visible) return;
-      const { art, bounds, pulse } = prop.mesh.material.uniforms;
-      return { image: art.value.image, s: bounds.value.x, h: bounds.value.y,
-        width: bounds.value.z * pulse.value, height: bounds.value.w * pulse.value };
-    },
     stepRide(move, dt) {
       if (!riding) return null;
       const finished = Number.isFinite(dt) && dt > 0 && riding.travel.advance(Math.sign(move || 0), dt);
@@ -387,6 +414,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       if (nightDoor && (editing || player.falling || propDistance(point, nightDoor) > nightExitDistance)) nightDoor = null;
       active = canInteract ? nearbyProp(props.values(), point) : null;
       const cameraS = cameraProgress * totalLength;
+      sandEmitters.length = 0;
       for (const prop of props.values()) {
         prop.elapsed = Math.min(bounceDuration, prop.elapsed + dt);
         if (prop.fadeTime !== null) prop.fadeTime = Math.min(fadeDuration, prop.fadeTime + dt);
@@ -400,11 +428,21 @@ export async function createProps(scene, { isScripted = () => false, night = { v
         uniforms.bounds.value.x = pose.s;
         uniforms.bounds.value.y = pose.h;
         uniforms.orbitTurn.value = pose.turn ?? 0;
-        uniforms.pulse.value = pulseScale(prop.elapsed);
-        uniforms.dissolve.value = fade;
+        uniforms.pulse.value = fading ? 1 - .15 * fade : pulseScale(prop.elapsed);
+        uniforms.opacity.value = 1 - fade;
         uniforms.highlight.value = THREE.MathUtils.damp(uniforms.highlight.value,
           prop === active || (editing && selected === prop.id) ? 1 : 0, outlineDamping, dt);
         uniforms.outlineColor.value = editing ? editColor : warm;
+        if (prop.sand && !editing && !fading && prop.mesh.visible && prop.width >= 1 &&
+            !prop.travel && (!prop.fall?.dropped || prop.fall.settled)) {
+          const lowerEdge = pose.h - prop.height * uniforms.pulse.value / 2;
+          const { x, y, nx, ny } = worldAt(pose.s, lowerEdge);
+          Object.assign(prop.sand, { x, y, nx, ny,
+            width: Math.min(4.7, prop.width * .66) * (1 + lowerEdge / ringRadius),
+            color: prop.completed ? prop.replacementSandTint : prop.originalSandTint,
+          });
+          sandEmitters.push(prop.sand);
+        }
       }
     },
     async add(definition) {

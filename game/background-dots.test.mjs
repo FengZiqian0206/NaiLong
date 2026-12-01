@@ -10,7 +10,7 @@ test('rising and foreground grids cover rotated viewports throughout the overvie
   const scene = new THREE.Scene();
   const push = createParticlePushUniforms();
   const update = createBackgroundDots(scene, canvas, push);
-  const fields = scene.children.filter(field => field.material.uniforms?.fineCount);
+  const fields = scene.children.filter(field => field.material.uniforms.fineCount);
   assert.deepEqual(fields.map(field => field.name), ['Rising particles', 'Foreground pigment particles']);
   for (const [w, h] of [[2560, 720], [1280, 720], [1080, 1080], [720, 1600]]) {
     canvas.width = w;
@@ -63,15 +63,11 @@ test('all four background particle layers share backdrop, clock, and pulse unifo
   const push = createParticlePushUniforms();
   const update = createBackgroundDots(scene, { width: 1280 }, push);
   update({ x: 20, y: 150, viewWidth: 44, viewHeight: 28, overviewBlend: .3 }, 23);
-  const [capture, rising, plumes, vortices, foreground] = scene.children;
-  assert.equal(scene.children.length, 5);
-  assert.ok(capture.renderOrder < .5, 'sample before the props are painted');
-  assert.equal(capture.geometry.drawRange.count, 0);
+  const [rising, plumes, vortices, foreground] = scene.children;
+  assert.equal(scene.children.length, 4);
   assert.ok(rising.renderOrder < plumes.renderOrder && plumes.renderOrder < vortices.renderOrder);
   assert.ok(vortices.renderOrder < foreground.renderOrder);
-  for (const { material, renderOrder } of [rising, plumes, vortices, foreground]) {
-    assert.ok(renderOrder > 3, 'particles composite above actors and props');
-    assert.equal(material.depthTest, false);
+  for (const { material } of scene.children) {
     assert.equal(material.uniforms.backdrop, rising.material.uniforms.backdrop);
     assert.equal(material.uniforms.seconds.value, 23);
     assert.equal(material.uniforms.overview.value, .3);

@@ -6,23 +6,24 @@ import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgre
 import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js?v=20261201-overview';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, panelAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
-import { addArtwork } from './artwork.js?v=20261202-surface-flow';
-import { createPigmentFlow, createRingWash } from './ring-wash.js?v=20261202-surface-flow';
+import { addArtwork } from './artwork.js?v=20261201-erosion';
+import { createPigmentFlow, createRingWash } from './ring-wash.js?v=20261201-erosion';
 import { createFinishThreads } from './finish-threads.js?v=20261201-convergence';
 import { createCharacter } from './character.js?v=20261201-atmosphere';
 import { createCharacterActions } from './character-actions.js?v=20261201-ribbons';
 import { createFeedback } from './feedback.js?v=20261201-ribbons';
-import { createWeather } from './weather.js?v=20261201-ribbons';
-import { createBackgroundDots } from './background-dots.js?v=20261202-surface-flow';
-import { createColorStreams } from './color-streams.js?v=20261202-flow-fade';
+import { createWeather } from './weather.js?v=20261201-atmosphere';
+import { createBackgroundDots } from './background-dots.js?v=20261202-2323-flow';
+import { createColorStreams } from './color-streams.js?v=20261202-2323-flow';
+import { createFallingSand } from './falling-sand.js?v=20261202-2323-flow';
 import { createParticlePulse } from './particle-pulse.js?v=20261201-ribbons';
 import { createPlayerTrail } from './player-trail.js?v=20261201-ribbons';
-import { createProps, propPoint } from './props.js?v=20261202-surface-flow';
+import { createProps, propPoint } from './props.js?v=20261201-erosion';
 import { createPropEditor } from './prop-editor.js?v=20261201-overview';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
-import { createPropHud } from './prop-hud.js?v=20261201-ribbons';
+import { createPropHud } from './prop-hud.js?v=20261130-badges';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
 import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261130';
@@ -56,6 +57,7 @@ const particleUniforms = {
 };
 const updateBackgroundDots = createBackgroundDots(scene, canvas, particleUniforms);
 const updateColorStreams = createColorStreams(scene, particleUniforms);
+const updateFallingSand = createFallingSand(scene, particleUniforms);
 const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
@@ -191,21 +193,6 @@ const popup = createPropPopup($('game'), { clearInput });
 const focusGame = () => canvas.focus({ preventScroll: true });
 const familyPhoto = createFamilyPhoto($('game'), { clearInput, focusGame });
 const propHud = createPropHud($('game'));
-const pickupPoint = new THREE.Vector3();
-
-function collectProp(interaction) {
-  const visual = props.pickupVisual(interaction.id);
-  if (!visual) return propHud.collect(interaction);
-  const { image, s, h, width, height } = visual;
-  const rect = canvas.getBoundingClientRect();
-  const corners = [[-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5]].map(([u, v]) => {
-    const point = worldAt(s + width * u, h + height * v);
-    pickupPoint.set(point.x, point.y, -1).project(camera);
-    return { x: rect.left + (pickupPoint.x + 1) * rect.width / 2,
-      y: rect.top + (1 - pickupPoint.y) * rect.height / 2 };
-  });
-  propHud.collect(interaction, { image, corners });
-}
 let propPromptVisible = false;
 let review = null;
 let authoredBlocks = [], bookPlatforms = [], bookRetryNotice = 0;
@@ -406,7 +393,7 @@ window.addEventListener('keydown', (event) => {
     actions.interact();
     if (interaction?.type === 'image') void popup.show(interaction.image);
     if (interaction?.type === 'family-photo') familyPhoto.show();
-    if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) collectProp(interaction);
+    if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) propHud.collect(interaction);
   }
   else if (event.code === 'Space') {
     if (review.inverted) { review.detach(); return; }
@@ -589,6 +576,7 @@ function frame(now) {
   const boardPrompt = canInteract && !riding && !editor.active && !racePrompt ? badgeBoardPrompt() : null;
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
     canInteract && !studentPrompt && !racePrompt && !boardPrompt);
+  updateFallingSand(framed, timeSeconds, props.sandEmitters);
   homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
   const fullRing = overviewRequested || overviewBlend > 0;
   const artworkReady = updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight, fullRing, overviewBlend);
@@ -641,7 +629,7 @@ function frame(now) {
     character: character.state, glow: '#' + glowColor.getHexString(), feedback: feedback.diagnostics,
     trail: playerTrail.diagnostics,
     particlePulse: particlePulse.diagnostics,
-    spaceWarp: spaceWarp.diagnostics, pickupFlights: propHud.flightCount,
+    spaceWarp: spaceWarp.diagnostics,
     activeProp: props.activeId, blockedProp: prompt?.blocked ?? false, riding: props.ridingId ?? null,
     animatingProp: props.animatingId, collectedProps: props.collectedIds, hazards: props.hazardStates, imagePopup: popup.active,
     schoolStudent: { stage: escort.stage, s: escort.s, direction: escort.direction, dialogue: schoolDialogue.active },
