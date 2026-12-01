@@ -9,6 +9,7 @@ import { startRace } from './race/race.js';
 import { createDistrict } from './district/district.js';
 import { createProximityGlow } from './proximity.js';
 import { createGarden } from './garden/index.js';
+import { createReflectionBridge } from './garden/reflection-bridge.js';
 
 const activities = [
   [2, 308, 532, '镜后小门'], [2, 457, 532, '探照灯'], [2, 588, 532, '镜中钥匙'],
@@ -200,7 +201,7 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
   function install(index) {
     if(layerCache.has(index))return;
     layerCache.set(index,true);
-    const factories=index===2?[createMirrors,createCircus,createKart,createLake]:index===3?[createDistrict]:index===5?[createGarden]:[];
+    const factories=index===2?[createMirrors,createCircus,createKart,createLake]:index===3?[createDistrict]:index===5?[createGarden,createReflectionBridge]:[];
     for(const factory of factories){
       const id=Symbol(), instance=factory(host(index,id));
       instances.push({index,id,instance});
