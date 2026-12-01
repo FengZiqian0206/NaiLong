@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {WORLD} from './world.js?v=20261123b';
 import {PANELS,TRANSITIONS,LEVEL3_ENTRY_RAMP,sceneAt,transitionAt,transitionTop,worldAt} from './scenes.js?v=20261127e';
+import {createPigmentFlow,pigmentFlowShader} from './ring-wash.js?v=20261201-erosion';
 
 // Arc-length overlaps. A longer dissolve in matching scenery softens the join
 // without having to stretch the transition or repeat its landmarks.
@@ -52,8 +53,9 @@ function rowAlongRoad(anchors,x) {
 const paintMargin=.14;
 const edgePaint=`
   uniform float overviewSoftness;
+  uniform vec2 pigmentSpread;
 
-  vec4 featheredPaint(sampler2D art,vec2 uv,float roadRow){
+  vec4 featheredPaint(sampler2D art,vec2 uv,float roadRow,vec3 wind){
     bool sky=uv.y>.5;
     float inset=min(uv.y,1.-uv.y);
     // Give the firm ground its native paint even on tall plates with a low road.
@@ -61,6 +63,12 @@ const edgePaint=`
       +overviewSoftness*(sky?.11:.075);
     float hazeBias=overviewSoftness*1.18;
     vec4 picture=texture2D(art,uv,hazeBias);
+    // Pick up the painting's own color upstream and carry it out over the
+    // softened detail, including small frayed ends along the moving bands.
+    vec2 upstream=uv-pigmentSpread*vec2(1.,.53)*(.36+1.34*wind.x+2.1*wind.z);
+    vec3 picked=texture2D(art,upstream,hazeBias+.74+1.45*wind.y).rgb;
+    float drag=min(.79,.55*wind.x+.32*wind.y+.40*wind.z);
+    picture.rgb=mix(picture.rgb,picked*(.96+.16*wind.z),drag);
     if(inset>=inside) return picture;
 
     // Let broad, low-frequency washes replace detail before the real edge.
@@ -172,13 +180,13 @@ const transitionPaint=`
     return mix(paint,paint*vec3(.69,.99,1.15),railing*warmth*.48);
   }
 
-  vec4 paint(vec2 uv){
+  vec4 paint(vec2 uv,vec3 wind){
     uv.y=uv.y*(1.+2.*${paintMargin})-${paintMargin};
     float x=uv.x*imageSize.x;
     float relative=artworkWarp.z;
     float worldHeight=(uv.y-artworkWarp.y)*artworkWarp.w;
     uv.y+=artworkWarp.x*(1.-smoothstep(.045,.25,abs(uv.y-artworkWarp.y)));
-    vec4 color=featheredPaint(art,uv,artworkWarp.y+artworkWarp.x);
+    vec4 color=featheredPaint(art,uv,artworkWarp.y+artworkWarp.x,wind);
     if(transitionIndex==0.) color.rgb=porchPaving(color.rgb,uv,x);
     if(transitionIndex==1.) color.rgb=fairgroundApproach(color.rgb,uv,x,relative,worldHeight);
     if(transitionIndex==2.) color.rgb=factoryApproach(color.rgb,uv,x,worldHeight);
@@ -218,7 +226,7 @@ const closingPaint=`
       mix(grainSeed(cell+vec2(0,1)),grainSeed(cell+vec2(1)),f.x),f.y);
   }
 
-  vec4 paint(vec2 uv){
+  vec4 paint(vec2 uv,vec3 wind){
     float height=mix(-13.,33.,uv.y);
     vec2 point=vec2(uv.x*17.,height*.24);
     float cloud=.72*paperNoise(point*.6)+.28*paperNoise(point*1.6+6.);
@@ -251,6 +259,7 @@ const closingPaint=`
     float rim=smoothstep(-1.02,-.23,roadHeight)*(1.-smoothstep(.09,.7,roadHeight));
     vec3 surface=mix(stone,paving,mix(.42,.82,smoothstep(.22,.72,rock)));
     wash=mix(wash,surface,rim*.94);
+    wash=mix(wash,wash*(.87+.22*wind.z)+.09*lightLeaf,.54*wind.x);
 
     float fogHeight=height+(cloud-.5)*4.1;
     float fade=smoothstep(-12.7,-4.+overviewSoftness*1.1,fogHeight)*
@@ -317,7 +326,7 @@ const nightPaint=`
   }`;
 
 export async function addArtwork(scene,initialView,initialWidth,initialHeight,
-  {night={value:0}}={}) {
+  {night={value:0},pigmentFlow=createPigmentFlow()}={}) {
   const loader=new THREE.TextureLoader();
   const nightTime={value:0};
   const closingAmount={value:0};
@@ -340,20 +349,30 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
     geometry.setAttribute('paintWarp',new THREE.Float32BufferAttribute(warp,4));
     geometry.setIndex(indices);
     const material=new THREE.ShaderMaterial({
-      uniforms:{nightAmount:night,nightTime,overviewSoftness,nightHome:{value:0},nightBand:{value:new THREE.Vector2(1,0)},...uniforms},
+      uniforms:{nightAmount:night,nightTime,overviewSoftness,nightHome:{value:0},nightBand:{value:new THREE.Vector2(1,0)},
+        ...pigmentFlow,...uniforms},
       vertexShader:`attribute vec4 paintWarp;
-        varying vec2 artworkUV;
+        varying vec2 artworkUV,artworkPoint;
         varying vec4 artworkWarp;
         void main(){
           artworkUV=uv;artworkWarp=paintWarp;
+          artworkPoint=position.xy;
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         }`,
-      fragmentShader:`varying vec2 artworkUV;
+      fragmentShader:`varying vec2 artworkUV,artworkPoint;
         varying vec4 artworkWarp;
+        ${pigmentFlowShader}
         ${nightPaint}
         ${fragment}
         void main(){
-          gl_FragColor=paint(artworkUV);
+          float radius=length(artworkPoint);
+          float height=radius-pigmentRadius;
+          // Keep the thin walking surface and the contrast immediately
+          // behind the player stable through the same drifting pigment.
+          float lift=mix(.14,1.,smoothstep(1.4,6.3,abs(height)));
+          vec3 wind=driftingPigment(artworkPoint,radius)*lift;
+          gl_FragColor=paint(artworkUV,wind);
+          gl_FragColor.a*=1.-dot(wind,vec3(.16,.45,.13));
           gl_FragColor.rgb=nightGrade(gl_FragColor.rgb,artworkUV);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -369,7 +388,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
       const top=floor(s);
       return [top-.3,top];
     },{},`
-      vec4 paint(vec2 uv){
+      vec4 paint(vec2 uv,vec3 wind){
         vec3 color=mix(vec3(.26,.31,.29),vec3(.58,.64,.58),smoothstep(.68,.95,uv.y));
         return vec4(color,smoothstep(0.,.2,uv.y));
       }`, -1);
@@ -389,6 +408,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
       mask:{value:mask??art},
       hasMask:{value:Number(Boolean(mask))},
       sourceBand,
+      pigmentSpread:{value:new THREE.Vector2(1/(pixelScale*(source.artWidth??source.width)),1/artHeight)},
       lakeMap:{value:new THREE.Vector4(source.width,source.artWidth??source.width,
         source.artWidth?source.platforms[0].x2:0,source.artWidth?source.platforms[1].x1:0)},
       nightHome:{value:Number(index===0)},
@@ -407,7 +427,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
       uniform vec2 sourceBand;
       uniform vec4 lakeMap;
       ${edgePaint}
-      vec4 paint(vec2 uv){
+      vec4 paint(vec2 uv,vec3 wind){
         uv.y=uv.y*sourceBand.x+sourceBand.y;
         vec2 sourceUV=uv;
         if(lakeMap.x>lakeMap.y){
@@ -416,7 +436,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
           float middle=clamp((x-lakeMap.z)/(lakeMap.w-lakeMap.z),0.,1.);
           sourceUV.x=(x-middle*extra)/lakeMap.y;
         }
-        vec4 color=featheredPaint(art,sourceUV,floorUV);
+        vec4 color=featheredPaint(art,sourceUV,floorUV,wind);
         // Offset the dissolve slightly with height so it doesn't read as a
         // vertical stripe on textured trunks or flat painted masonry.
         float row=clamp(uv.y,0.,1.);
@@ -505,6 +525,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
       return [ceiling-(1+paintMargin)*artHeight,ceiling+paintMargin*artHeight,sourceX/width,safeShift,floor,s-end,artHeight];
     },{
       art:{value:art},
+      pigmentSpread:{value:new THREE.Vector2(1.1/(pixelScale*width),1.1/(pixelScale*height))},
       transitionIndex:{value:index},
       imageSize:{value:new THREE.Vector2(width,height)},
       rampStartsAt:{value:-LEVEL3_ENTRY_RAMP.length-LEVEL3_ENTRY_RAMP.endBefore},

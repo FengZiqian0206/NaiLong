@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from '../vendor/three.module.min.js';
 import { addArtwork } from './artwork.js';
+import { createPigmentFlow, createRingWash } from './ring-wash.js';
 import { PANELS, worldAt } from './scenes.js';
 import { WORLD } from './world.js';
 
@@ -95,7 +96,11 @@ test('overview preloads each distant illustration once and holds the ring until 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color();
   const view = viewAt(50);
-  const update = await addArtwork(scene, view, 20, 24);
+  const night = {value: 0};
+  const pigmentFlow = createPigmentFlow();
+  const washScene = new THREE.Scene();
+  createRingWash(washScene, night, pigmentFlow);
+  const update = await addArtwork(scene, view, 20, 24, {night, pigmentFlow});
   const overview = update(view.progress, view, 20, 24, true);
   assert.equal(update(view.progress, view, 20, 24, true), overview, 'reuse the in-flight overview preload');
   await settle();
@@ -106,6 +111,10 @@ test('overview preloads each distant illustration once and holds the ring until 
   assert.ok(scene.children.every(mesh => mesh.visible));
   assert.equal(requests.length, 13, 'six panels, two masks and five painted connectors');
   assert.equal(new Set(requests).size, requests.length);
+  const washUniforms = washScene.children[0].material.uniforms;
+  const stripUniforms = scene.children.map(mesh => mesh.material.uniforms);
+  assert.ok(stripUniforms.every(uniforms => uniforms.noiseTile === washUniforms.noiseTile &&
+    uniforms.pigmentTime === washUniforms.pigmentTime), 'every strip shares the wash texture and clock');
 
   const home = scene.children.find(mesh => mesh.material.uniforms.art?.value.name === 'level1-pickups-clean.png');
   const garden = scene.children.find(mesh => mesh.material.uniforms.art?.value.name === 'level6.png');

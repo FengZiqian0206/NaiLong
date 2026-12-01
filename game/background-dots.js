@@ -1,31 +1,11 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { sampleBackdrop } from './particle-backdrop.js?v=20261201-pigment-lift';
+import { backdropShader, sampleBackdrop } from './particle-backdrop.js?v=20261201-sand';
 import { createParticlePushUniforms, particlePushShader } from './particle-pulse.js?v=20261201-pulse';
 import { WORLD } from './world.js?v=20261123b';
 
 const smallestSpacing = .62;
 const pulsePadding = 3.5;
 const plumeColors = ['#ffdca1', '#9adfff', '#e3a3ff', '#ff957b', '#77e2f2', '#ffbce1'];
-
-const backdropShader = `
-  uniform sampler2D backdrop;
-  uniform float backdropSRGB;
-  #include <colorspace_pars_fragment>
-
-  vec3 sourcePigment(vec4 clip) {
-    vec4 pigment = texture2D(backdrop, clip.xy / clip.w * .5 + .5);
-    return backdropSRGB > .5 ? sRGBTransferEOTF(pigment).rgb : pigment.rgb;
-  }
-
-  vec4 projectWorld(vec2 world, float depth) {
-    return projectionMatrix * (modelViewMatrix * vec4(world, depth, 1.));
-  }
-
-  bool offscreen(vec4 clip, float padding) {
-    vec2 margin = padding * vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
-    return any(greaterThan(abs(clip.xy), vec2(clip.w) + margin));
-  }
-`;
 
 function particleRandom(seed) {
   return () => {
@@ -427,12 +407,12 @@ function createForegroundPigment(scene, canvas, shared) {
   }, .58);
 }
 
-export function createBackgroundDots(scene, canvas, pulseUniforms = createParticlePushUniforms()) {
+export function createBackgroundDots(scene, canvas, particleUniforms = createParticlePushUniforms()) {
   const shared = {
-    ...pulseUniforms,
     pushPadding: { value: 0 },
     backdrop: { value: null },
     backdropSRGB: { value: 0 },
+    ...particleUniforms,
     seconds: { value: 0 },
     ringRadius: { value: WORLD.ringRadius },
     overview: { value: 0 },
@@ -444,7 +424,7 @@ export function createBackgroundDots(scene, canvas, pulseUniforms = createPartic
   const foreground = createForegroundPigment(scene, canvas, shared);
 
   return (framed, timeSeconds) => {
-    shared.pushPadding.value = pulseUniforms.particlePulseCount.value > 0 ? pulsePadding : 0;
+    shared.pushPadding.value = shared.particlePulseCount.value > 0 ? pulsePadding : 0;
     shared.seconds.value = timeSeconds;
     shared.overview.value = framed.overviewBlend ?? 0;
     rising.update(framed);

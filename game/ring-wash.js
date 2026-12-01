@@ -22,19 +22,62 @@ function makeNoise() {
   return texture;
 }
 
-export function createRingWash(scene, homeNight) {
+export function createPigmentFlow() {
+  return {
+    noiseTile: { value: makeNoise() },
+    pigmentRadius: { value: WORLD.ringRadius },
+    pigmentTime: { value: 0 },
+  };
+}
+
+export const pigmentFlowShader = `
+  uniform sampler2D noiseTile;
+  uniform float pigmentRadius, pigmentTime;
+
+  float pigment(vec2 p) { return texture2D(noiseTile, p / 64.).r; }
+
+  vec3 driftingPigment(vec2 point, float distanceFromCenter) {
+    vec2 outward = point / max(distanceFromCenter, 1.);
+    vec2 tangent = vec2(outward.y, -outward.x);
+    const float angularScale = 64. / 6.28318530718;
+    float turn = atan(point.x, point.y + .000001) * angularScale;
+    float height = distanceFromCenter - pigmentRadius;
+    vec2 current = vec2(2. * turn, .57 * height - 4. * turn);
+    current -= pigmentTime * vec2(.255, .075);
+
+    // Use the world gradient so sampling stays seamless where atan wraps.
+    // The angular scales span whole copies of the repeating texture.
+    vec2 angular = tangent * (angularScale / max(distanceFromCenter, 1.));
+    vec2 crosswind = .57 * outward - 4. * angular;
+    vec2 px = dFdx(point), py = dFdy(point);
+    vec2 dx = vec2(2. * dot(px, angular), dot(px, crosswind)) / 64.;
+    vec2 dy = vec2(2. * dot(py, angular), dot(py, crosswind)) / 64.;
+    float warp = textureGrad(noiseTile, (.5 * current + vec2(9., 22.)) / 64., .5 * dx, .5 * dy).r;
+    vec2 stream = current + vec2(.42, 1.8) * (warp - .5);
+    float bands = textureGrad(noiseTile, stream / 64., dx, dy).r;
+    vec2 grainScale = vec2(5., 7.);
+    vec2 rubble = stream * grainScale + vec2(5., 16.) - pigmentTime * vec2(.73, .25);
+    float grain = textureGrad(noiseTile, rubble / 64., dx * grainScale, dy * grainScale).r;
+    float pigmentBody = .71 * bands + .29 * warp;
+    float streak = smoothstep(.37, .75, pigmentBody + .10 * (grain - .5));
+    float lifted = smoothstep(.53, .77, pigmentBody + .28 * (grain - .5));
+    float torn = streak * (1. - lifted) * smoothstep(.57, .81, grain);
+    return vec3(streak, lifted, torn);
+  }
+`;
+
+export function createRingWash(scene, homeNight, pigmentFlow = createPigmentFlow()) {
   const material = new THREE.ShaderMaterial({
     depthTest: false,
     depthWrite: false,
     uniforms: {
-      noiseTile: { value: makeNoise() },
+      ...pigmentFlow,
       upper: { value: skyColors.map(color => new THREE.Color(color)) },
       lower: { value: earthColors.map(color => new THREE.Color(color)) },
       deepInk: { value: new THREE.Color('#303e50') },
       openSky: { value: new THREE.Color('#526071') },
       nightSky: { value: new THREE.Color('#182845') },
       night: homeNight,
-      radius: { value: WORLD.ringRadius },
       homeAngle: { value: PANELS[0].length / (2 * WORLD.totalLength) },
       convergence: { value: 0 },
     },
@@ -46,15 +89,13 @@ export function createRingWash(scene, homeNight) {
       }
     `,
     fragmentShader: `
-      uniform sampler2D noiseTile;
       uniform vec3 upper[6], lower[6], deepInk, openSky, nightSky;
-      uniform float radius, homeAngle, night, convergence;
+      uniform float homeAngle, night, convergence;
       varying vec2 worldPoint;
-
-      float pigment(vec2 p) { return texture2D(noiseTile, p / 64.).r; }
+      ${pigmentFlowShader}
 
       void main() {
-        vec2 p = worldPoint / radius;
+        vec2 p = worldPoint / pigmentRadius;
         float r = length(p);
         vec2 drift = vec2(pigment(p * 4.8), pigment(p.yx * 6.1 + 13.)) - .5;
         vec2 pool = p + drift * .31;
@@ -83,7 +124,13 @@ export function createRingWash(scene, homeNight) {
         float open = max(0., r - 1.13);
         outside = mix(outside, openSky, .42 * open / (.55 + open));
         outside *= mix(.83, 1.18, wisps);
-        vec3 color = mix(inside, outside, smoothstep(.965, 1.095, r + drift.x * .011));
+        float rim = smoothstep(.965, 1.095, r + drift.x * .011);
+        vec3 color = mix(inside, outside, rim);
+        vec3 flowPigment = driftingPigment(worldPoint, r * pigmentRadius);
+        float currentStrength = smoothstep(.09, .71, r);
+        vec3 carriedColor = mix(inside, outside, clamp(rim + .16 * (flowPigment.x - .5), 0., 1.));
+        color = mix(color, carriedColor * (.89 + .33 * flowPigment.y + .12 * flowPigment.z),
+          currentStrength * (.46 * flowPigment.x + .19 * flowPigment.z));
         gl_FragColor = vec4(color, 1.);
         #include <colorspace_fragment>
       }

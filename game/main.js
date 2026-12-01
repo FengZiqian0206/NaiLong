@@ -5,17 +5,19 @@ import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgre
 import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js?v=20261201-overview';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, panelAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
-import { addArtwork } from './artwork.js?v=20261201-pigment-lift';
-import { createRingWash } from './ring-wash.js?v=20261201-convergence';
+import { addArtwork } from './artwork.js?v=20261201-erosion';
+import { createPigmentFlow, createRingWash } from './ring-wash.js?v=20261201-erosion';
 import { createFinishThreads } from './finish-threads.js?v=20261201-convergence';
 import { createCharacter } from './character.js?v=20261201-atmosphere';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
 import { createFeedback } from './feedback.js?v=20261201-weather';
 import { createWeather } from './weather.js?v=20261201-atmosphere';
-import { createBackgroundDots } from './background-dots.js?v=20261201-pulse';
+import { createBackgroundDots } from './background-dots.js?v=20261201-erosion';
+import { createColorStreams } from './color-streams.js?v=20261201-erosion';
+import { createFallingSand } from './falling-sand.js?v=20261201-erosion';
 import { createParticlePulse } from './particle-pulse.js?v=20261201-pulse';
 import { createPlayerTrail } from './player-trail.js?v=20261201-pulse';
-import { createProps, propPoint } from './props.js?v=20261201-photo';
+import { createProps, propPoint } from './props.js?v=20261201-erosion';
 import { createPropEditor } from './prop-editor.js?v=20261201-overview';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
@@ -42,11 +44,19 @@ renderer.info.autoReset = false;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9bb3a1');
 const homeNight = { value: 0 };
-const updateRingWash = createRingWash(scene, homeNight);
+const pigmentFlow = createPigmentFlow();
+const updateRingWash = createRingWash(scene, homeNight, pigmentFlow);
 const finishThreads = createFinishThreads(scene);
 const updateWeather = createWeather(scene);
 const particlePulse = createParticlePulse(scene);
-const updateBackgroundDots = createBackgroundDots(scene, canvas, particlePulse.uniforms);
+const particleUniforms = {
+  ...particlePulse.uniforms,
+  backdrop: { value: null },
+  backdropSRGB: { value: 0 },
+};
+const updateBackgroundDots = createBackgroundDots(scene, canvas, particleUniforms);
+const updateColorStreams = createColorStreams(scene, particleUniforms);
+const updateFallingSand = createFallingSand(scene, particleUniforms);
 const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
@@ -127,7 +137,7 @@ let updateArtwork, character, props;
 try {
   const initialWidth = localViewHeight * window.innerWidth / window.innerHeight;
   [updateArtwork, character, props] = await Promise.all([
-    addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, localViewHeight, endProgress), initialWidth, localViewHeight, { night: homeNight }),
+    addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, localViewHeight, endProgress), initialWidth, localViewHeight, { night: homeNight, pigmentFlow }),
     createCharacter(scene, WORLD.radius), createProps(scene, {
       isScripted: prop => prop.id === STUDENT_PROP_ID || isPlacedRaceRunner(prop), night: homeNight,
     }),
@@ -496,10 +506,13 @@ function frame(now) {
     finaleTime = Math.min(growthSeconds, finaleTime + delta);
   }
   const finishGrowth = finaleTime / growthSeconds;
+  const timeSeconds = now * .001;
   finishThreads.update(finishGrowth);
+  pigmentFlow.pigmentTime.value = timeSeconds;
   updateRingWash(framed, THREE.MathUtils.smoothstep(finishGrowth, .82, 1));
-  particlePulse.update(now * .001);
-  updateBackgroundDots(framed, now * .001);
+  particlePulse.update(timeSeconds);
+  updateBackgroundDots(framed, timeSeconds);
+  updateColorStreams(framed, timeSeconds);
   camera.position.set(framed.x, framed.y, 100);
   camera.rotation.z = framed.angle;
   if (camera.right !== viewWidth / 2 || camera.top !== viewHeight / 2) {
@@ -554,6 +567,7 @@ function frame(now) {
   const boardPrompt = canInteract && !riding && !editor.active && !racePrompt ? badgeBoardPrompt() : null;
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
     canInteract && !studentPrompt && !racePrompt && !boardPrompt);
+  updateFallingSand(framed, timeSeconds, props.sandEmitters);
   homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
   const fullRing = overviewRequested || overviewBlend > 0;
   const artworkReady = updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight, fullRing, overviewBlend);
