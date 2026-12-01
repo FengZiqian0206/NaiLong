@@ -1,7 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { WORLD } from './world.js?v=20261123b';
 
-const cellsAcross = 152;
 const smallestSpacing = .62;
 const plumeColors = ['#ffdca1', '#9adfff', '#e3a3ff', '#ff957b', '#77e2f2', '#ffbce1'];
 
@@ -34,7 +33,6 @@ function createRisingPlumes(scene) {
       uniform float seconds, overview, ringRadius;
       uniform vec3 plumes[6];
       varying vec3 tint;
-      varying vec2 up;
       varying float opacity, grain;
 
       void main() {
@@ -68,22 +66,18 @@ function createRisingPlumes(scene) {
         int previous = int(floor(sector));
         int next = (previous + 1) % 6;
         tint = mix(plumes[previous], plumes[next], smoothstep(.14, .86, fract(sector)));
-        up = normalize((viewMatrix * vec4(normal, 0., 0.)).xy);
-        gl_PointSize = mix(1.65, 6.1, phase * phase) * mix(1., .91, overview);
+        gl_PointSize = mix(1.5, 4.6, phase * phase) * mix(1., .94, overview);
         gl_Position = projectionMatrix * viewMatrix * vec4(world, -1.55, 1.);
       }
     `,
     fragmentShader: `
       varying vec3 tint;
-      varying vec2 up;
       varying float opacity, grain;
       void main() {
-        vec2 offset = (gl_PointCoord - .5) * vec2(2., -2.);
-        vec2 ellipse = vec2(dot(offset, up), dot(offset, vec2(-up.y, up.x)) * 1.36);
-        float rr = dot(ellipse, ellipse);
-        float halo = exp(-3.8 * rr) * (1. - smoothstep(.72, 1., rr));
-        float core = exp(-15. * rr) * grain;
-        float alpha = 1. - exp(-opacity * (.74 * halo + .92 * core));
+        vec2 offset = gl_PointCoord * 2. - 1.;
+        float halo = max(0., 1. - dot(offset, offset));
+        float core = halo * halo * grain;
+        float alpha = opacity * halo * (.55 + .45 * core);
         gl_FragColor = vec4(mix(tint, vec3(1., .97, .92), .56 * core),
           alpha);
         #include <colorspace_fragment>
@@ -97,38 +91,43 @@ function createRisingPlumes(scene) {
   return uniforms;
 }
 
-export function createBackgroundDots(scene) {
-  const points = new Float32Array(2 * cellsAcross ** 2 * 3);
-  let offset = 0;
-  for (let layer = 0; layer < 2; layer++) {
-    for (let y = -cellsAcross / 2; y < cellsAcross / 2; y++) {
-      for (let x = -cellsAcross / 2; x < cellsAcross / 2; x++) {
-        points[offset++] = x;
-        points[offset++] = y;
-        points[offset++] = layer;
-      }
-    }
-  }
+// A strip of world cells follows the long axis of the viewport. Each column
+// covers the short dimension even when a very wide view rotates through 45°.
+function fitGrid(layout, length, width, major, minor, spacing) {
+  // Include cells whose particles have drifted into the frame from outside.
+  const margin = 21;
+  const halfLength = (length * major + width * minor) / (2 * spacing);
+  const halfWidth = width / (2 * major * spacing);
+  layout.set(2 * Math.ceil(halfLength + margin) + 1,
+    2 * Math.ceil(halfWidth + margin * (1 + minor / major)) + 1);
+  return layout.x * layout.y;
+}
 
+export function createBackgroundDots(scene, canvas) {
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
+  // The position buffer holds cell indices. Only the shader has world positions.
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+  const uniforms = {
+    seconds: { value: 0 },
+    ringRadius: { value: WORLD.ringRadius },
+    spacing: { value: smallestSpacing },
+    zoomBlend: { value: 0 },
+    overview: { value: 0 },
+    majorAxis: { value: new THREE.Vector2(1, 0) },
+    center: { value: new THREE.Vector2() },
+    slope: { value: 0 },
+    fineLayout: { value: new THREE.Vector2() },
+    coarseLayout: { value: new THREE.Vector2() },
+    fineCount: { value: 0 },
+    ink: { value: new THREE.Color('#25334d') },
+    pearl: { value: new THREE.Color('#ffdfba') },
+    mist: { value: new THREE.Color('#b8e7f4') },
+  };
   const material = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: {
-      seconds: { value: 0 },
-      ringRadius: { value: WORLD.ringRadius },
-      spacing: { value: smallestSpacing },
-      zoomBlend: { value: 0 },
-      fineOrigin: { value: new THREE.Vector2() },
-      coarseOrigin: { value: new THREE.Vector2() },
-      ink: { value: new THREE.Color('#263453') },
-      pearl: { value: new THREE.Color('#f4eddc') },
-      mist: { value: new THREE.Color('#bcddf2') },
-    },
+    uniforms, transparent: true, depthWrite: false,
     vertexShader: `
-      uniform float seconds, spacing, zoomBlend, ringRadius;
-      uniform vec2 fineOrigin, coarseOrigin;
+      uniform float seconds, spacing, zoomBlend, ringRadius, fineCount, slope, overview;
+      uniform vec2 center, majorAxis, fineLayout, coarseLayout;
       varying float opacity, light, warmth;
 
       float hash(vec2 p) {
@@ -138,30 +137,61 @@ export function createBackgroundDots(scene) {
       }
 
       void main() {
-        float layer = position.z;
-        float stepSize = spacing * (1. + layer);
-        vec2 cell = position.xy + mix(fineOrigin, coarseOrigin, layer);
-        float seed = hash(cell + stepSize * 39.);
-        vec2 jitter = vec2(seed, hash(cell.yx + stepSize * 59.)) - .5;
-        vec2 world = (cell + jitter * .87) * stepSize;
-        vec2 noise =
-          sin(world.yx * .135 + vec2(.22, -.17) * seconds) +
-          .43 * sin(world * .308 + vec2(-.36, .29) * seconds + seed * 3.);
-        world += noise * (.24 * stepSize);
+        bool coarse = position.x >= fineCount;
+        float index = coarse ? position.x - fineCount : position.x;
+        vec2 layoutSize = coarse ? coarseLayout : fineLayout;
+        float stepSize = spacing * (coarse ? 1.41421356237 : 1.);
+        vec2 cameraCell = center / stepSize;
+        vec2 grid = vec2(mod(index, layoutSize.x), floor(index / layoutSize.x)) - floor(layoutSize * .5);
+        grid.x += floor(cameraCell.x);
+        grid.y += floor(cameraCell.y + (grid.x - cameraCell.x) * slope);
+        vec2 cell = majorAxis * grid.x + majorAxis.yx * grid.y;
+        // Round the scale key so either level generates exactly the same field
+        // when it changes from the coarse to the fine draw at a zoom boundary.
+        float level = floor(2. * log2(stepSize) + .5);
+        float seed = hash(cell + level * 17.7);
+        float shade = hash(cell.yx + level * 11.3 + 9.8);
+        vec2 point = cell + vec2(seed, shade) - .5;
+        vec2 p = point / 30.;
+        float t = seconds;
 
-        float haze = .5 + .31 * sin(dot(world, vec2(.13, .18)) +
-          .8 * sin(world.y * .19 + seconds * .06)) +
-          .18 * sin(dot(world, vec2(-.24, .12)) - seconds * .09);
-        float density = mix(.54, 1.12, smoothstep(.12, .82, haze));
-        // Keep loose particles strongest beyond the pigmented illustrations.
+        // Bend and concentrate some of the grains into loose connected ribbons.
+        float swell = sin(p.x * 1.46 + .72 * sin(p.y * 1.32) + t * .17);
+        float wave = p.y * 5.7 + p.x * 1.36 + 2.55 * swell +
+          .64 * sin(p.x * 2.82 - p.y * 1.13 - t * .23);
+        float ribbon = smoothstep(.18, .95, cos(wave));
+        point.y -= 2.65 * sin(wave);
+
+        // Patches have their own current. A subset rolls up into a compact
+        // eddy whose influence fades completely before the edge of its tile.
+        vec2 eddyCell = floor(p);
+        float wind = hash(eddyCell + 27.4);
+        vec2 local = fract(p) - (.5 + .13 * (vec2(wind, hash(eddyCell.yx + 6.1)) - .5));
+        float radius = length(local);
+        float eddy = (1. - smoothstep(.10, .42, radius)) * smoothstep(.24, .57, wind);
+        float angle = 2.1 * sin(t * (.26 + .22 * wind) + wind * 19.) + 2.4 * (.39 - radius);
+        float sn = sin(angle), cs = cos(angle);
+        point += eddy * 30. * (vec2(cs * local.x - sn * local.y, sn * local.x + cs * local.y) - local);
+        point += vec2(2.6 * sin(p.y * 2.2 - .46 * t + swell),
+          1.7 * sin(p.x * 2.65 + p.y + .34 * t));
+
+        // Rising motes disappear before returning to the foot of their plume.
+        float rises = step(.72, seed);
+        float age = fract(shade + t * (.075 + .065 * seed));
+        vec2 world = point * stepSize;
+        vec2 up = normalize(world + vec2(.0001, .0001));
+        world += up * (rises * stepSize * age * (3.6 + 2.5 * shade));
+        float life = mix(1., smoothstep(.0, .15, age) * (1. - smoothstep(.65, 1., age)), rises);
+
         float height = length(world) - ringRadius;
-        float paintedBand = smoothstep(-15., -6., height) * (1. - smoothstep(21., 39., height));
-        float shade = hash(cell + seed * 18.);
-        opacity = (.15 + .25 * shade) * density * mix(1., .40, paintedBand) *
-          mix(1. - zoomBlend, zoomBlend, layer);
-        light = smoothstep(.32, .75, shade);
-        warmth = .5 + .5 * sin(atan(world.x, world.y + .00001) + .63);
-        gl_PointSize = 1.30 + 1.42 * seed;
+        float paintedBand = smoothstep(-22., -8., height) * (1. - smoothstep(23., 42., height));
+        float bandGain = mix(1., mix(.39, .27, overview), paintedBand);
+        float grain = hash(cell + level + 56.8);
+        opacity = (.26 + .25 * grain + .37 * ribbon) * life * bandGain *
+          (coarse ? zoomBlend : 1. - zoomBlend);
+        light = smoothstep(.13, .46, grain + .13 * ribbon);
+        warmth = .5 + .5 * sin(p.x * .72 + p.y * .49 + .62 * swell);
+        gl_PointSize = 1.35 + 1.26 * grain + .46 * ribbon;
         gl_Position = projectionMatrix * viewMatrix * vec4(world, -1.6, 1.);
       }
     `,
@@ -169,36 +199,54 @@ export function createBackgroundDots(scene) {
       uniform vec3 ink, pearl, mist;
       varying float opacity, light, warmth;
       void main() {
-        vec2 offset = (gl_PointCoord - .5) * vec2(2., 2.35);
-        float squared = dot(offset, offset);
-        float falloff = exp(-3.1 * squared) * (1. - smoothstep(.63, 1., squared));
-        vec3 color = mix(ink, mix(mist, pearl, warmth), light);
-        gl_FragColor = vec4(color, falloff * opacity);
+        vec2 offset = gl_PointCoord * 2. - 1.;
+        float coverage = 1. - smoothstep(.12, 1., dot(offset, offset));
+        gl_FragColor = vec4(mix(ink, mix(mist, pearl, warmth), light), coverage * opacity);
         #include <colorspace_fragment>
       }
     `,
   });
   const cloud = new THREE.Points(geometry, material);
-  // Composite after the illustrations and before the props.
   cloud.renderOrder = .24;
   cloud.frustumCulled = false;
   scene.add(cloud);
   const plumes = createRisingPlumes(scene);
 
   return (framed, timeSeconds) => {
-    // World-aligned grids stay fixed as the camera rotates. Crossfade to larger
-    // spacing at a distance so the dots remain distinct around the whole ring.
-    const diagonal = Math.hypot(framed.viewWidth, framed.viewHeight);
-    const zoom = Math.log2(diagonal / (smallestSpacing * 72));
+    const { x, y, viewWidth, viewHeight, angle = 0, overviewBlend = 0 } = framed;
+    const targetSpacing = 8.1 * viewWidth / (canvas?.width || 1280);
+    const zoom = 2 * Math.log2(targetSpacing / smallestSpacing);
     const level = Math.floor(zoom);
-    const fineSpacing = smallestSpacing * 2 ** level;
-    const { uniforms } = material;
-    uniforms.seconds.value = timeSeconds;
-    uniforms.spacing.value = fineSpacing;
-    uniforms.zoomBlend.value = THREE.MathUtils.smoothstep(zoom - level, .08, .94);
-    uniforms.fineOrigin.value.set(Math.floor(framed.x / fineSpacing), Math.floor(framed.y / fineSpacing));
-    uniforms.coarseOrigin.value.set(Math.floor(framed.x / (2 * fineSpacing)), Math.floor(framed.y / (2 * fineSpacing)));
-    plumes.seconds.value = timeSeconds;
-    plumes.overview.value = framed.overviewBlend ?? 0;
+    const spacing = smallestSpacing * 2 ** (level / 2);
+    const blend = THREE.MathUtils.smoothstep(zoom - level, .10, .90);
+
+    const landscape = viewWidth >= viewHeight;
+    const axisX = landscape ? Math.cos(angle) : -Math.sin(angle);
+    const axisY = landscape ? Math.sin(angle) : Math.cos(angle);
+    const swap = Math.abs(axisX) < Math.abs(axisY);
+    const major = swap ? axisY : axisX, minor = swap ? axisX : axisY;
+    const length = Math.max(viewWidth, viewHeight), width = Math.min(viewWidth, viewHeight);
+    const fine = blend < 1 ? fitGrid(uniforms.fineLayout.value, length, width,
+      Math.abs(major), Math.abs(minor), spacing) : 0;
+    const coarse = blend > 0 ? fitGrid(uniforms.coarseLayout.value, length, width,
+      Math.abs(major), Math.abs(minor), spacing * Math.SQRT2) : 0;
+    const count = fine + coarse;
+    // One immutable scalar index per point. Motion and regeneration stay on
+    // the GPU. Retain the largest allocation across rotations and zooms.
+    if ((geometry.attributes.position?.count ?? 0) < count) {
+      const indices = new Float32Array(2 ** Math.ceil(Math.log2(count)));
+      for (let i = 0; i < indices.length; i++) indices[i] = i;
+      geometry.dispose();
+      geometry.setAttribute('position', new THREE.BufferAttribute(indices, 1));
+    }
+    geometry.setDrawRange(0, count);
+    uniforms.center.value.set(swap ? y : x, swap ? x : y);
+    uniforms.majorAxis.value.set(swap ? 0 : 1, swap ? 1 : 0);
+    uniforms.slope.value = minor / major;
+    uniforms.fineCount.value = fine;
+    uniforms.seconds.value = plumes.seconds.value = timeSeconds;
+    uniforms.overview.value = plumes.overview.value = overviewBlend;
+    uniforms.spacing.value = spacing;
+    uniforms.zoomBlend.value = blend;
   };
 }

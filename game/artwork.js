@@ -50,7 +50,7 @@ function rowAlongRoad(anchors,x) {
   return anchors.at(-1)[1];
 }
 const paintMargin=.14;
-const pigmentSpacing=.103;
+const pigmentSpacing=.077;
 export const pigmentPoints=`
   uniform vec2 pointBands;
   uniform float pigmentTime;
@@ -71,48 +71,57 @@ export const pigmentPoints=`
       mix(pigmentHash(cell+vec2(0,1)),pigmentHash(cell+vec2(1)),f.x),f.y);
   }
 
-  vec4 pigmentLayer(float spacing,vec2 drift,vec2 flow,float pixelWidth){
-    const mat2 turn=mat2(.934,.357,-.357,.934);
-    vec2 grid=turn*artWorld/spacing-drift;
-    vec2 corner=floor(grid-.5);
-    float aa=clamp(.27*pixelWidth/spacing,0.,.12);
-    vec4 splats=vec4(0.);
-    // Blend the nearest four cells so soft ellipses can cross their tile edges.
-    for(int i=0;i<4;i++){
-      vec2 cell=corner+vec2(float(i%2),float(i/2));
-      vec2 seed=pigmentHash(cell+17.*spacing);
-      vec2 offset=cell+.5+(seed-.5)*.46-grid;
-      float tone=fract(seed.x*3.1+seed.y*5.6);
-      float sweep=(seed.y-.5)*1.3+flow.x*.49;
-      vec2 ellipse=vec2(offset.x+sweep*offset.y,offset.y)/
-        (vec2(mix(.21,.37,seed.x),mix(.16,.29,tone))+aa);
-      float feather=1.-smoothstep(.52,.765,length(offset));
-      float weight=exp(-.5*dot(ellipse,ellipse))*feather*mix(.53,1.,seed.y);
-      splats+=vec4(offset,tone,1.)*weight;
-    }
-    float weight=max(.008,splats.w);
-    vec2 sampleOffset=transpose(turn)*(splats.xy/weight-drift)*spacing;
-    return vec4(sampleOffset,1.-exp(-1.72*splats.w),splats.z/weight);
+  vec2 flowingPigment(vec2 world){
+    vec2 noise=pigmentNoise(world*.24+pigmentTime*vec2(.24,-.16))-.5;
+    vec2 p=world+noise*2.2;
+    // Each eddy runs down to zero before its tile boundary. The noise above
+    // carries neighboring grains through both quiet areas and rotating ones.
+    vec2 tile=floor(p/12.);
+    vec2 seed=pigmentHash(tile+vec2(5.,23.));
+    vec2 radial=p-(tile+.5+(seed-.5)*.18)*12.;
+    float falloff=1.-smoothstep(.1,1.,dot(radial,radial)/22.);
+    float angle=falloff*1.45*sin(pigmentTime*.62+seed.y*6.283);
+    float c=cos(angle),s=sin(angle);
+    return mat2(.934,.357,-.357,.934)*(p+(mat2(c,s,-s,c)*radial-radial));
+  }
+
+  vec4 pigmentLayer(vec2 field,float spacing,float pixelWidth){
+    vec2 grid=field/spacing;
+    grid.x+=.5*mod(floor(grid.y),2.);
+    vec2 cell=floor(grid),seed=pigmentHash(cell+17.*spacing);
+    vec2 jitter=(seed-.5)*.35;
+    vec2 offset=.5+jitter-fract(grid);
+    float tone=fract(seed.x*3.1+seed.y*5.6);
+    float radius=mix(.25,.345,tone);
+    float footprint=pixelWidth/spacing;
+    // Contain each disc in its own cell, including its feather. Average marks
+    // smaller than a screen pixel to keep moving specks from scintillating.
+    float aa=clamp(.48*footprint,.035,.16);
+    float edge=.5-max(abs(jitter.x),abs(jitter.y));
+    float coverage=1.-smoothstep(radius-aa,min(edge,radius+aa),length(offset));
+    float resolved=1.-smoothstep(.48,1.05,footprint);
+    return vec4(offset*spacing*resolved,mix(.275,coverage,resolved),mix(.5,tone,resolved));
   }
 
   void positionPigment(){
-    vec2 right=dFdx(artWorld),up=dFdy(artWorld);
+    vec2 field=flowingPigment(artWorld);
+    vec2 right=dFdx(field),up=dFdy(field);
     float pixelWidth=max(length(right),length(up));
-    // Broad currents move neighboring splats together. The finer wave breaks
-    // their alignment without flickering or displacing the painted landmarks.
-    vec2 flow=pigmentNoise(artWorld*.41+pigmentTime*vec2(.15,-.12))-.5;
-    vec2 drift=1.28*flow+.22*sin(artWorld.yx*.69+pigmentTime*vec2(.42,-.33));
-    vec4 dotPaint=pigmentLayer(pointBands.x,drift,flow,pixelWidth);
+    vec4 dotPaint=pigmentLayer(field,pointBands.x,pixelWidth);
     if(pointBands.y>0.){
-      vec4 coarse=pigmentLayer(pointBands.x*2.,drift,flow,pixelWidth);
+      vec4 coarse=pigmentLayer(field,pointBands.x*2.,pixelWidth);
       vec2 weighted=mix(dotPaint.xy*dotPaint.z,coarse.xy*coarse.z,pointBands.y);
       dotPaint=mix(dotPaint,coarse,pointBands.y);
       dotPaint.xy=weighted/max(.015,dotPaint.z);
     }
     pointCoverage=dotPaint.z;
     pointTone=dotPaint.w;
-    pointSampleOffset=vec2(dot(dotPaint.xy,right)/max(1e-6,dot(right,right)),
-      dot(dotPaint.xy,up)/max(1e-6,dot(up,up)));
+    // Convert the nearby grain center back to screen space. Its color stays
+    // attached to the local illustration even when a current crosses a curb.
+    float det=right.x*up.y-right.y*up.x;
+    vec2 offset=dotPaint.xy;
+    pointSampleOffset=abs(det)<1e-8?vec2(0.):clamp(vec2(offset.x*up.y-offset.y*up.x,
+      right.x*offset.y-right.y*offset.x)/det,-2.,2.);
   }
 
   vec4 readPigment(sampler2D art,vec2 uv,float lod){
@@ -130,8 +139,8 @@ export const pigmentPoints=`
   vec3 pointillistPaint(vec3 color){
     // Keep the image legible in gaps while the denser clusters carry its chroma.
     float value=dot(color,vec3(.2126,.7152,.0722));
-    vec3 wash=mix(vec3(value),color,.90)*.62;
-    vec3 pigment=max(color+.14*(color-value),0.)*mix(1.04,1.48,pointTone);
+    vec3 wash=mix(vec3(value),color,.94)*.82;
+    vec3 pigment=max(color+.13*(color-value),0.)*mix(1.22,1.57,pointTone);
     return mix(wash,pigment,pointCoverage);
   }`;
 const edgePaint=`
@@ -448,7 +457,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
-      side:THREE.DoubleSide,transparent:true,depthWrite:false,
+      side:THREE.DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false,
     });
     const mesh=new THREE.Mesh(geometry,material);
     mesh.renderOrder=renderOrder;
@@ -523,13 +532,15 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
           outgoing=mix(outgoing,pathFade,pavement);
         }
         float edgeFade=mix(1.,incoming,fadeInAmount)*mix(1.,outgoing,fadeOutAmount);
-        float black=min(texture2D(mask,uv).r,
-          min(texture2D(mask,uv+vec2(0.,.004)).r,texture2D(mask,uv-vec2(0.,.004)).r));
         // Raised platforms retain their visible contact surfaces; the two
         // pavement layers blend together across the seam.
-        float elevated=smoothstep(.019,.035,uv.y-floorUV);
-        float keep=elevated*hasMask*(1.-smoothstep(.15,.7,black));
-        color.a*=mix(edgeFade,1.,keep);
+        if(hasMask>.5){
+          float black=min(texture2D(mask,uv).r,
+            min(texture2D(mask,uv+vec2(0.,.004)).r,texture2D(mask,uv-vec2(0.,.004)).r));
+          float elevated=smoothstep(.019,.035,uv.y-floorUV);
+          edgeFade=mix(edgeFade,1.,elevated*(1.-smoothstep(.15,.7,black)));
+        }
+        color.a*=edgeFade;
         return color;
       }`);
   }

@@ -112,9 +112,12 @@ test('overview preloads each distant illustration once and holds the ring until 
   const closing = scene.children.find(mesh => mesh.renderOrder === -3);
   const pointBands = home.material.uniforms.pointBands;
   const localSpacing = pointBands.value.x;
-  assert.ok((.145 / localSpacing) ** 2 > 1.9, 'nearly double the local pigment density');
+  assert.ok((.103 / localSpacing) ** 2 > 1.7, 'at least 70% more grains per painted area');
   assert.ok(scene.children.every(mesh => mesh.material.uniforms.pointBands === pointBands),
     'neighboring plates share the same point grid while dissolving together');
+  assert.ok(scene.children.every(mesh => mesh.material.uniforms.pigmentTime === home.material.uniforms.pigmentTime),
+    'the same current continues across every plate and the closing strip');
+  assert.ok(scene.children.every(mesh => mesh.material.forceSinglePass), 'flat artwork draws once per strip');
   update(view.progress, view, 56, 40, true, .28);
   const earlySoftness = home.material.uniforms.overviewSoftness.value;
   assert.ok(earlySoftness > 0 && earlySoftness < .35, 'the illustration starts softening during pullback');
