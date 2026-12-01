@@ -1,4 +1,7 @@
-import {createReview} from './extension/runtime.js?v=20261202-garden-c4';
+import { scenePropAssets } from './extension/scene-props.js';
+import { placements as parkProps } from './extension/park-placements.js';
+import { placements as districtProps } from './extension/district/placements.js';
+import {createReview} from './extension/runtime.js?v=20261202-editor-grain';
 import * as THREE from '../vendor/three.module.min.js';
 import { createPainterlyPass } from './painterly-pass.js?v=20261202-surface-flow';
 import { createSpaceWarp } from './space-warp.js?v=20261202-surface-flow';
@@ -6,31 +9,31 @@ import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgre
 import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js?v=20261201-overview';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
 import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, panelAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
-import { addArtwork } from './artwork.js?v=20261201-erosion';
+import { addArtwork } from './artwork.js?v=20261202-scene-prop-release';
 import { createPigmentFlow, createRingWash } from './ring-wash.js?v=20261201-erosion';
 import { createFinishThreads } from './finish-threads.js?v=20261201-convergence';
 import { createCharacter } from './character.js?v=20261201-atmosphere';
 import { createCharacterActions } from './character-actions.js?v=20261201-ribbons';
 import { createFeedback } from './feedback.js?v=20261201-ribbons';
-import { createWeather } from './weather.js?v=20261201-atmosphere';
-import { createBackgroundDots } from './background-dots.js?v=20261202-2323-flow';
-import { createColorStreams } from './color-streams.js?v=20261202-2323-flow';
-import { createFallingSand } from './falling-sand.js?v=20261202-2323-flow';
+import { createWeather } from './weather.js?v=20261202-grain-vortices';
+import { createBackgroundDots } from './background-dots.js?v=20261202-grain-vortices';
+import { createColorStreams } from './color-streams.js?v=20261202-grain-vortices';
+import { createFallingSand } from './falling-sand.js?v=20261202-grain-vortices';
 import { createParticlePulse } from './particle-pulse.js?v=20261201-ribbons';
 import { createPlayerTrail } from './player-trail.js?v=20261201-ribbons';
-import { createProps, propPoint } from './props.js?v=20261201-erosion';
-import { createPropEditor } from './prop-editor.js?v=20261201-overview';
+import { createProps, propPoint } from './props.js?v=20261202-editor-pickup';
+import { createPropEditor } from './prop-editor.js?v=20261202-scene-prop-release';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
-import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261130';
-import { createPropHud } from './prop-hud.js?v=20261130-badges';
+import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261202-scene-prop-release';
+import { createPropHud } from './prop-hud.js?v=20261202-editor-pickup';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
-import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261130';
+import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261202-grain-vortices';
 import { createSchoolDialogue } from './school-dialogue.js?v=20261130-race';
-import { createSchoolBadgeBoard } from './school-badges.js?v=20261130-badges';
+import { createSchoolBadgeBoard } from './school-badges.js?v=20261202-grain-vortices';
 import { createSchoolBookChallenge, createSchoolBookArtwork, SCHOOL_BOOK_SCENE } from './school-books.js?v=20261130-books';
-import { createSchoolRace, createSchoolRaceArtwork, isPlacedRaceRunner, SCHOOL_RACE_START } from './school-race.js?v=20261130-race';
+import { createSchoolRace, createSchoolRaceArtwork, isPlacedRaceRunner, SCHOOL_RACE_START } from './school-race.js?v=20261202-grain-vortices';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world');
@@ -44,20 +47,22 @@ try {
 renderer.info.autoReset = false;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9bb3a1');
+const atmosphere = new THREE.Object3D();
+scene.add(atmosphere);
 const homeNight = { value: 0 };
 const pigmentFlow = createPigmentFlow();
 const updateRingWash = createRingWash(scene, homeNight, pigmentFlow);
 const finishThreads = createFinishThreads(scene);
 const updateWeather = createWeather(scene);
-const particlePulse = createParticlePulse(scene);
+const particlePulse = createParticlePulse(atmosphere);
 const particleUniforms = {
   ...particlePulse.uniforms,
   backdrop: { value: null },
   backdropSRGB: { value: 0 },
 };
-const updateBackgroundDots = createBackgroundDots(scene, canvas, particleUniforms);
-const updateColorStreams = createColorStreams(scene, particleUniforms);
-const updateFallingSand = createFallingSand(scene, particleUniforms);
+const updateBackgroundDots = createBackgroundDots(atmosphere, canvas, particleUniforms);
+const updateColorStreams = createColorStreams(atmosphere, particleUniforms);
+const updateFallingSand = createFallingSand(atmosphere, particleUniforms);
 const camera = new THREE.OrthographicCamera(-60, 60, 35, -35, .1, 200);
 camera.position.z = 100;
 const parameters = new URLSearchParams(location.search);
@@ -143,14 +148,15 @@ try {
   [updateArtwork, character, props] = await Promise.all([
     addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, localViewHeight, endProgress), initialWidth, localViewHeight, { night: homeNight, pigmentFlow }),
     createCharacter(scene, WORLD.radius), createProps(scene, {
+      sceneAssets: scenePropAssets([[2, parkProps], [3, districtProps]]),
       isScripted: prop => prop.id === STUDENT_PROP_ID || isPlacedRaceRunner(prop), night: homeNight,
     }),
   ]);
 }
 catch(error) { $('loading').textContent = 'Scene artwork could not load. Please refresh to retry.'; throw error; }
 const hero = character.object;
-const feedback = createFeedback(scene, WORLD.radius);
-const playerTrail = createPlayerTrail(scene, WORLD.radius, particlePulse.uniforms);
+const feedback = createFeedback(atmosphere, WORLD.radius);
+const playerTrail = createPlayerTrail(atmosphere, WORLD.radius, particlePulse.uniforms);
 const actions = createCharacterActions(player, character, feedback,
   (kind, position, strength) => spaceWarp.trigger(kind, position, performance.now() * .001, strength));
 const glowPalette = ['#ffc184', '#a5e8ff', '#e7a2ff', '#ff875c', '#78e4f5', '#f7b7ee']
@@ -193,6 +199,21 @@ const popup = createPropPopup($('game'), { clearInput });
 const focusGame = () => canvas.focus({ preventScroll: true });
 const familyPhoto = createFamilyPhoto($('game'), { clearInput, focusGame });
 const propHud = createPropHud($('game'));
+const pickupPoint = new THREE.Vector3();
+
+function collectProp(interaction) {
+  const visual = props.pickupVisual(interaction.id);
+  if (!visual) return propHud.collect(interaction);
+  const { image, s, h, width, height } = visual;
+  const rect = canvas.getBoundingClientRect();
+  const corners = [[-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5]].map(([u, v]) => {
+    const point = worldAt(s + width * u, h + height * v);
+    pickupPoint.set(point.x, point.y, -1).project(camera);
+    return { x: rect.left + (pickupPoint.x + 1) * rect.width / 2,
+      y: rect.top + (1 - pickupPoint.y) * rect.height / 2 };
+  });
+  propHud.collect(interaction, { image, corners });
+}
 let propPromptVisible = false;
 let review = null;
 let authoredBlocks = [], bookPlatforms = [], bookRetryNotice = 0;
@@ -208,7 +229,7 @@ const schoolBooks = createSchoolBookChallenge(blocks => {
 const updateBookArtwork = createSchoolBookArtwork(scene, schoolBooks);
 const bookStatus = $('school-book-status');
 const editor = createPropEditor({
-  root: $('game'), canvas, clearInput, publishSharedProps, defaultProps: props.defaults,
+  root: $('game'), canvas, clearInput, publishSharedProps, defaultProps: props.defaults, scenePresets: props.scenePresets, revealProp: prop => review?.reveal(prop),
   previewZone: props.previewZone,
   setCollisionBlocks(blocks) {
     authoredBlocks = blocks;
@@ -259,8 +280,8 @@ const schoolDialogue = createSchoolDialogue($('game'), {
 });
 const interactionModalOpen = () => popup.active || familyPhoto.active || schoolDialogue.active || review.modal;
 
-review=createReview({scene,root:$('game'),canvas,player,keys,clearInput,
-  previewRoom, interactive:()=>!editor.active && !finished && !paused && !schoolRace.active, closeEditor(){if(editor.active)editor.toggle();},
+review=createReview({scene,root:$('game'),canvas,camera,player,keys,clearInput,
+  previewRoom, interactive:()=>!editor.active && !finished && !paused && !schoolRace.active, props,
   snapCamera(){schoolRace.reset();started=true;paused=document.hidden;finished=false;actions.cancelJump();playerTrail.reset();particlePulse.reset();spaceWarp.reset();resetOverview();accumulator=0;Object.assign(cameraPose,createCameraPose(player,localViewHeight));}});
 syncCollisionBlocks();
 
@@ -303,7 +324,7 @@ function followRide(position) {
     x: position.x, y: position.y, vx: 0, vy: 0, nx: anchor.nx, ny: anchor.ny,
     tx: -anchor.ny, ty: anchor.nx, progress: anchor.progress,
     lapProgress: player.lapProgress + travel - Math.round(travel),
-    grounded: false, groundId: null, airJumpUsed: false, falling: false,
+    grounded: Boolean(position.nativeRide), groundId: null, airJumpUsed: false, falling: false,
   });
 }
 
@@ -332,7 +353,8 @@ function restart() {
   accumulator = 0; paused = false; finished = false; started = false;
   canvas.focus({ preventScroll: true });
 }
-const playKeys = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE'];
+const movementKeys = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'];
+const playKeys = [...movementKeys, 'Space', 'KeyE'];
 const isEditingField = event => event.target.closest?.('input, select, textarea, [contenteditable]');
 const isTyping = event => event.target.closest?.('input:not([type]), input[type=text], input[type=password], textarea, [contenteditable]');
 window.addEventListener('keydown', (event) => {
@@ -388,18 +410,24 @@ window.addEventListener('keydown', (event) => {
     if (interaction?.type === 'blocked') return;
     if (interaction?.type === 'ride') {
       actions.cancelJump();
+      // Entering while walking requires a fresh press to steer this ride.
+      if (props.awaitingRideInput) for (const code of movementKeys) keys.delete(code);
       followRide(interaction);
     }
     actions.interact();
     if (interaction?.type === 'image') void popup.show(interaction.image);
     if (interaction?.type === 'family-photo') familyPhoto.show();
-    if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) propHud.collect(interaction);
+    if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) collectProp(interaction);
   }
   else if (event.code === 'Space') {
     if (review.inverted) { review.detach(); return; }
+    if (props.nativeRide) { disembark(props.exitRide()); actions.requestJump(); return; }
     if (!props.ridingId && !review.hold && schoolRace.stage !== 'countdown') actions.requestJump();
   }
-  else keys.add(event.code);
+  else {
+    if (props.awaitingRideInput && movementKeys.includes(event.code)) props.acknowledgeRideInput();
+    keys.add(event.code);
+  }
 });
 window.addEventListener('keyup', (event) => keys.delete(event.code));
 window.addEventListener('blur', () => { clearInput(); feedback.reset(); paused = true; });
@@ -520,8 +548,12 @@ function frame(now) {
   pigmentFlow.pigmentTime.value = timeSeconds;
   updateRingWash(framed, THREE.MathUtils.smoothstep(finishGrowth, .82, 1));
   particlePulse.update(timeSeconds);
-  updateBackgroundDots(framed, timeSeconds);
-  updateColorStreams(framed, timeSeconds);
+  const courtActive = canvas.parentElement.classList.contains('street-volley-active');
+  atmosphere.visible = !courtActive;
+  if (atmosphere.visible) {
+    updateBackgroundDots(framed, timeSeconds);
+    updateColorStreams(framed, timeSeconds);
+  }
   camera.position.set(framed.x, framed.y, 100);
   camera.rotation.z = framed.angle;
   if (camera.right !== viewWidth / 2 || camera.top !== viewHeight / 2) {
@@ -532,7 +564,7 @@ function frame(now) {
   camera.updateMatrixWorld();
   hero.position.set(player.x, player.y, 0);
   hero.rotation.z = Math.atan2(player.ny, player.nx) - Math.PI / 2 + review.roll;
-  hero.visible = !riding;
+  hero.visible = !riding || props.nativeRide;
   if (!paused) {
     const tangentSpeed = player.vx * player.ny - player.vy * player.nx;
     character.update(delta, {
@@ -576,7 +608,14 @@ function frame(now) {
   const boardPrompt = canInteract && !riding && !editor.active && !racePrompt ? badgeBoardPrompt() : null;
   props.update(paused ? 0 : delta, player, framed.progress, viewWidth, viewHeight, editor.active,
     canInteract && !studentPrompt && !racePrompt && !boardPrompt);
-  updateFallingSand(framed, timeSeconds, props.sandEmitters);
+  let fallingSand = null;
+  if (atmosphere.visible) {
+    const sandSources = [...props.sandEmitters, ...review.sandEmitters];
+    for (const emitter of [student.sandEmitter, badgeBoard.sandEmitter, raceArtwork.sandEmitter]) {
+      if (emitter) sandSources.push(emitter);
+    }
+    fallingSand = updateFallingSand(framed, timeSeconds, sandSources);
+  }
   homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
   const fullRing = overviewRequested || overviewBlend > 0;
   const artworkReady = updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight, fullRing, overviewBlend);
@@ -595,13 +634,12 @@ function frame(now) {
     sceneIndex: lightScene,
     mixToNext: blend,
     delta: paused ? 0 : delta,
-    hidden: fullRing || finished,
+    hidden: fullRing || finished || courtActive,
     frame: framed,
   });
   feedback.updateThunder(weather.storm, weather.strike && !paused);
-  const highlightOnly = panel === PANELS[2] || panel === PANELS[3];
   const gardenPrompt = panel === PANELS[5] ? review.prompt : null;
-  const prompt = highlightOnly || review.modal ? null : (gardenPrompt ?? (review.hasPrompt ? null : (studentPrompt ?? racePrompt ?? boardPrompt ?? props.prompt)));
+  const prompt = review.modal ? null : (gardenPrompt ?? (review.hasPrompt ? null : (studentPrompt ?? racePrompt ?? boardPrompt ?? props.prompt)));
   if (prompt) {
     const point = worldAt(prompt.s, prompt.h);
     promptPoint.set(point.x, point.y, 0).project(camera);
@@ -620,7 +658,7 @@ function frame(now) {
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, points: renderer.info.render.points,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
     elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: painterly.paintEnabled,
-    overview: overviewRequested, overviewBlend, finishGrowth, weather,
+    overview: overviewRequested, overviewBlend, finishGrowth, weather, fallingSand,
     falling: player.falling, fallLocked: cameraPose.fallLocked, cameraLift: cameraPose.lift,
     respawns: player.respawnId, respawnScene: player.respawnScene + 1,
     fullscreen: Boolean(document.fullscreenElement),
@@ -629,7 +667,7 @@ function frame(now) {
     character: character.state, glow: '#' + glowColor.getHexString(), feedback: feedback.diagnostics,
     trail: playerTrail.diagnostics,
     particlePulse: particlePulse.diagnostics,
-    spaceWarp: spaceWarp.diagnostics,
+    spaceWarp: spaceWarp.diagnostics, pickupFlights: propHud.flightCount,
     activeProp: props.activeId, blockedProp: prompt?.blocked ?? false, riding: props.ridingId ?? null,
     animatingProp: props.animatingId, collectedProps: props.collectedIds, hazards: props.hazardStates, imagePopup: popup.active,
     schoolStudent: { stage: escort.stage, s: escort.s, direction: escort.direction, dialogue: schoolDialogue.active },

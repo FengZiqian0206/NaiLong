@@ -1,293 +1,224 @@
-import {keyBob, paintKeyMask, paintKey, drawRay, makeBurst, paintBurst} from './paint.js';
+import { keyBob, drawRay, makeBurst, paintBurst } from './paint.js?v=20261202-scene-prop-release';
 
-// Geometry is in the native level-3 painting, not browser or camera pixels.
-const mirror = {x:209,y:250,w:198,h:277,cx:305,travel:150};
-const lamp = {x:394,y:380,w:102,h:119,pivot:[457,473],glow:[445,425]};
-const lock = {x:574,y:412};
-const door = {x:293,y:439,w:59,h:82};
-const launcher = {x:1686, muzzleX:1738, muzzleY:425};
-const sparkColors = ['#ffd78a','#ff9d92','#c7b2ff','#9fe6d9'];
+// Firework paths are local to the launch layer, whose muzzle follows the prop.
+const muzzle = { x:648, y:411 };
+const colors = ['#ffd78a','#ff9d92','#c7b2ff','#9fe6d9'];
 const initialAngle = -.80;
-const targetAngle = Math.atan2(lock.y-lamp.glow[1],lock.x-lamp.glow[0]);
-const limit = (value,min,max)=>Math.max(min,Math.min(max,value));
-const labels = {
-  mirror:'按住 E + A/D 推拉镜子 · Hold E + A/D to move the mirror',
-  door:'E 轻推小门 · Open the little door',
-  lamp:'E 调整探照灯 · Aim the spotlight',
-  key:'E 取下金钥匙 · Take the golden key',
-  rocket:'E 点烟花 · Light a firework',
-};
+const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 
-// The launcher is part of the panorama. Trace its painted muzzle, barrel and plinth.
-const launcherMask = {
-  id:'park-firework',x:1640,y:407,width:112,height:119,
-  paint(c) {
-    c.save(); c.translate(-1640,-407);
-    c.beginPath(); c.moveTo(1727,413);
-    c.quadraticCurveTo(1728,403,1739,418); c.quadraticCurveTo(1756,443,1744,440);
-    c.lineTo(1707,470); c.quadraticCurveTo(1715,480,1701,487);
-    c.lineTo(1706,509); c.lineTo(1710,510); c.lineTo(1710,521);
-    c.lineTo(1656,521); c.lineTo(1656,512); c.lineTo(1662,511);
-    c.lineTo(1664,505); c.lineTo(1670,505); c.lineTo(1671,492);
-    c.quadraticCurveTo(1659,489,1655,477); c.quadraticCurveTo(1647,477,1645,487);
-    c.lineTo(1644,482); c.quadraticCurveTo(1647,477,1653,476);
-    c.quadraticCurveTo(1646,467,1657,459); c.lineTo(1659,462);
-    c.lineTo(1690,440); c.quadraticCurveTo(1691,431,1695,439);
-    c.closePath(); c.fill(); c.restore();
-  }
-};
-
-function image(name) {
-  const img = new Image();
-  img.src = new URL('./'+name+'.webp',import.meta.url).href;
-  return img;
+function loadImage(name, onLoad) {
+  const image = new Image();
+  image.onload = onLoad;
+  image.src = new URL('./' + name + '.webp', import.meta.url).href;
+  return image;
 }
 
-// The first few pixels follow the painted barrel. The head then bends slightly
-// upward, leaving a short trail along its actual flight path.
+function picture(h, name, x, y, width, height, z) {
+  const layer = h.layer({x,y,width,height,z});
+  const image = loadImage(name, () => {
+    layer.ctx.drawImage(image,0,0,width,height);
+    layer.dirty();
+  });
+  return layer;
+}
+
 function rocketPoint(flight, elapsed) {
-  const t = limit(elapsed / flight.duration, 0, 1);
+  const t = clamp(elapsed / flight.duration,0,1);
   const dx = flight.reach * t * (1.25 - .25 * t);
-  return {x:launcher.muzzleX + dx, y:launcher.muzzleY - .66 * dx - 20 * t * t};
+  return {x:muzzle.x+dx, y:muzzle.y-.66*dx-20*t*t};
 }
 
 function paintRocket(c, flight) {
-  const head = rocketPoint(flight, flight.elapsed);
-  const tail = rocketPoint(flight, flight.elapsed - .15);
-  c.save();
-  c.globalCompositeOperation = 'lighter';
+  const head = rocketPoint(flight,flight.elapsed), tail = rocketPoint(flight,flight.elapsed-.15);
+  c.save(); c.globalCompositeOperation='lighter';
   if (flight.elapsed > 0) {
     const trail = c.createLinearGradient(tail.x,tail.y,head.x,head.y);
-    trail.addColorStop(0,'transparent');
-    trail.addColorStop(.64,flight.color);
-    trail.addColorStop(1,'#fff3bb');
-    c.strokeStyle = trail;
-    c.lineWidth = 2.5;
-    c.lineCap = 'round';
+    trail.addColorStop(0,'transparent'); trail.addColorStop(.64,flight.color); trail.addColorStop(1,'#fff3bb');
+    c.strokeStyle=trail; c.lineWidth=2.5; c.lineCap='round';
     c.beginPath(); c.moveTo(tail.x,tail.y); c.lineTo(head.x,head.y); c.stroke();
     for (let i=1;i<=3;i++) {
-      if (flight.elapsed < .05*i) continue;
-      const ember = rocketPoint(flight, flight.elapsed - .05*i);
-      c.fillStyle = flight.color;
-      c.globalAlpha = .8 - i*.16;
+      if(flight.elapsed<.05*i) continue;
+      const ember=rocketPoint(flight,flight.elapsed-.05*i);
+      c.fillStyle=flight.color; c.globalAlpha=.8-i*.16;
       c.beginPath(); c.arc(ember.x,ember.y+i*i*.38,1.3-i*.17,0,Math.PI*2); c.fill();
     }
   }
-  c.globalAlpha = .25;
-  c.fillStyle = flight.color;
+  c.globalAlpha=.25; c.fillStyle=flight.color;
   c.beginPath(); c.arc(head.x,head.y,6,0,Math.PI*2); c.fill();
-  c.globalAlpha = 1;
-  c.fillStyle = '#fff6d7';
-  c.beginPath(); c.arc(head.x,head.y,2.4,0,Math.PI*2); c.fill();
-  c.restore();
+  c.globalAlpha=1; c.fillStyle='#fff6d7';
+  c.beginPath(); c.arc(head.x,head.y,2.4,0,Math.PI*2); c.fill(); c.restore();
 }
 
 export function createMirrors(h) {
-  const art = Object.fromEntries(['mirror','mirror-back','door','lamp','lamp-back','echo','echo-back'].map(name=>[name,image(name)]));
-  const mirrorLayer=h.layer({x:mirror.x-mirror.travel-3,y:mirror.y,width:mirror.w+mirror.travel+4,height:406});
-  const beam=h.layer({x:380,y:265,width:290,height:257});
-  const pyros=h.layer({x:1090,y:14,width:950,height:445,z:.17});
-  const layers=[mirrorLayer,beam,pyros];
-  let dx,held,lastPlayerX,aiming,angle,time,charge,keyReady,collected,opened,doorAnimation;
-  let shots,shotClock,flights,bursts,needsMirror,needsBeam,beamClock,pyroClock,everActive;
-  const reset=()=>{
-    dx=0;held=false;lastPlayerX=null;aiming=false;angle=initialAngle;
-    charge=0;keyReady=false;collected=false;opened=false;doorAnimation=0;
-    shots=0;time=0;shotClock=5;flights=[];bursts=[];needsMirror=true;needsBeam=true;beamClock=0;pyroClock=0;everActive=false;
-    for(const l of layers)l.visible(false);
-    h.holdMovement(false);
-  };
+  // These plates repair the painting permanently. Only the editor's sprites
+  // represent interactable objects, including after a placement is deleted.
+  const plates = [
+    picture(h,'mirror-back',209,250,198,277,.03),
+    picture(h,'echo-back',210,532,198,122,.03),
+    picture(h,'lamp-back',394,380,102,119,.03),
+    picture(h,'gate-back',1118,326,168,193,.03),
+    picture(h,'launcher-back',1640,407,112,119,.03)
+  ];
+  const reflection = picture(h,'echo',210,532,198,122,.04);
+  const aperture=h.layer({x:293,y:439,width:59,height:82,z:.05});
+  const beam=h.layer({x:380,y:265,width:360,height:240,z:.15});
+  const sky=h.layer({x:1090,y:14,width:950,height:445,z:.31,effect:true});
+  const doorImage=loadImage('door',()=>{doorDirty=true;});
+  let angle, aiming, charge, ready, collected, opened, clock, lightClock, lightDirty;
+  let doorProgress,doorDirty,shots,shotClock,skyClock,bursts,flights;
+  let previousLampX=Infinity,previousLampY=Infinity,previousKeyX=Infinity,previousKeyY=Infinity;
+  let doorCenterX=322.5,doorCenterY=480;
+
+  function stopAiming() { if (aiming) { aiming=false; h.holdMovement(false); lightDirty=true; } }
+  function reset() {
+    stopAiming(); angle=initialAngle; aiming=false; charge=0; ready=false; collected=false; opened=false;
+    clock=0; lightClock=0; lightDirty=true; doorProgress=0; doorDirty=true;
+    shots=0; shotClock=1; skyClock=0; bursts=[]; flights=[];
+    aperture.visible(false); sky.visible(false); beam.visible(false); reflection.visible(false);
+  }
   reset();
-  for(const img of Object.values(art))img.addEventListener('load',()=>{needsMirror=true;needsBeam=true;});
-  const ready=img=>img.complete&&img.naturalWidth>0;
-  const targets = {
-    mirror:{id:'park-mirror',x:mirror.x,y:mirror.y,width:mirror.w,height:mirror.h,
-      paint(c){c.drawImage(art.mirror,0,0);}},
-    door:{id:'park-door',x:door.x,y:door.y,width:door.w,height:door.h,
-      paint(c){c.drawImage(art.door,0,0,targets.door.version,door.h);}},
-    lamp:{id:'park-spotlight',x:367,y:365,width:189,height:143,
-      paint(c){
-        c.save(); c.translate(lamp.pivot[0]-targets.lamp.x,lamp.pivot[1]-targets.lamp.y);
-        c.rotate(targets.lamp.version/40);
-        c.drawImage(art.lamp,lamp.x-lamp.pivot[0],lamp.y-lamp.pivot[1]); c.restore();
-      }},
-    key:{id:'park-key',x:lock.x-24,y:lock.y-24,width:48,height:48,paint:paintKeyMask},
-    rocket:launcherMask
-  };
-  function highlight(id) {
-    if(art[id]&&!ready(art[id]))return;
-    const target=targets[id];
-    if(id==='mirror')target.x=mirror.x+Math.round(dx);
-    if(id==='door')target.version=Math.round(door.w*(1-doorAnimation*.79));
-    if(id==='lamp')target.version=Math.round((angle-initialAngle)*.72*40);
-    if(id==='key')target.y=lock.y+keyBob(time)-24;
-    h.highlight(target);
+
+  function exposed() {
+    const mirror=h.object('park-mirror');
+    return !mirror || mirror.visible===false || doorCenterX < mirror.x || doorCenterX > mirror.x+mirror.width ||
+      doorCenterY < mirror.y || doorCenterY > mirror.y+mirror.height;
   }
-  function drawMirror() {
-    const c=mirrorLayer.ctx,ox=mirror.x-mirror.travel-3,oy=mirror.y;
-    c.clearRect(0,0,mirrorLayer.canvas.width,mirrorLayer.canvas.height);
-    if(Math.abs(dx)<.5){mirrorLayer.dirty();needsMirror=false;return;}
-    if(!ready(art.mirror)||!ready(art['mirror-back'])) { mirrorLayer.dirty(); return; }
-    c.save();c.translate(-ox,-oy);
-    c.drawImage(art['mirror-back'],mirror.x,mirror.y);
-    if (ready(art.door)) {
-      if (doorAnimation>0) {
-        c.save();
-        c.beginPath(); c.moveTo(door.x+7,door.y+door.h-3); c.lineTo(door.x+7,door.y+19);
-        c.quadraticCurveTo(door.x+door.w*.5,door.y-10,door.x+door.w-7,door.y+19);
-        c.lineTo(door.x+door.w-7,door.y+door.h-3); c.closePath();c.clip();
-        const light=c.createLinearGradient(door.x,door.y,door.x+door.w,door.y+door.h);
-        light.addColorStop(0,'#2c1837');light.addColorStop(.53,'#68405a');light.addColorStop(1,'#e99e60');
-        c.fillStyle=light;c.fillRect(door.x,door.y,door.w,door.h);
-        for(let i=0;i<9;i++) {
-          c.fillStyle=i%3?'#c67a68':'#f2c387';
-          c.beginPath();c.arc(door.x+12+(i*23)%(door.w-20),door.y+23+(i*17)%(door.h-32),i%3?.6:1.25,0,Math.PI*2);c.fill();
-        }
-        c.restore();
-      }
-      const factor=1-doorAnimation*.79;
-      c.drawImage(art.door,door.x,door.y,door.w*factor,door.h);
+  h.bind('park-mirror', {});
+  h.bind('park-door',{
+    state:()=>({visible:!opened && exposed()}),
+    interact() {
+      opened=true; doorDirty=true;
+      h.complete('park.mirror.secret-door');
+      h.say('你推开了镜后的小门。门里透出一束暖光。','You open the door behind the glass. Warm light spills out.');
     }
-    c.drawImage(art.mirror,mirror.x+Math.round(dx),mirror.y);
-    if(ready(art.echo)&&ready(art['echo-back'])){
-      c.drawImage(art['echo-back'],210,532);
-      c.drawImage(art.echo,210+Math.round(dx),532);
+  });
+  h.bind('park-spotlight',{
+    state:()=>({turn:(angle-initialAngle)*.72,control:aiming}),
+    interact() {
+      if (aiming) stopAiming();
+      else { aiming=true; h.holdMovement(true); lightDirty=true; }
     }
-    c.restore();mirrorLayer.dirty();needsMirror=false;
-  }
-  function drawLight() {
-    const c=beam.ctx;c.clearRect(0,0,beam.canvas.width,beam.canvas.height);
-    c.save();c.translate(-380,-265);
-    const swing=(angle-initialAngle)*.72;
-    const [px,py]=lamp.pivot;
-    const [gx,gy]=lamp.glow;
-    const sampleX=px+(gx-px)*Math.cos(swing)-(gy-py)*Math.sin(swing);
-    const sampleY=py+(gx-px)*Math.sin(swing)+(gy-py)*Math.cos(swing);
-    // Paint over the baked head only after the player touches it.
-    if(angle!==initialAngle&&ready(art.lamp)&&ready(art['lamp-back'])) {
-      c.drawImage(art['lamp-back'],lamp.x,lamp.y);
-      c.save();c.translate(px,py); c.rotate(swing);c.drawImage(art.lamp,lamp.x-px,lamp.y-py);c.restore();
+  });
+  h.bind('park-key',{
+    state:()=>({visible:ready&&!collected,dy:ready?keyBob(clock):0}),
+    interact() {
+      collected=true; lightDirty=true; h.complete('park.mirror.golden-key');
+      h.say('获得金钥匙。','Golden key collected.');
     }
-    const corrected=Math.atan2(lock.y-sampleY,lock.x-sampleX);
-    const aimOffset=angle-targetAngle;
-    drawRay(c,[sampleX,sampleY],corrected+aimOffset,Math.hypot(lock.x-sampleX,lock.y-sampleY),aiming?1:.68);
-    if(!collected&&(charge>0||keyReady)) {
-      const alpha=keyReady?1:Math.min(.5,charge/1.5*.51);
-      paintKey(c,lock.x,lock.y,alpha,time);
-    }
-    c.restore();beam.dirty();needsBeam=false;
-  }
-  function nearby() {
-    const p=h.player();if(!p.active||Math.abs(p.feet-530)>83)return null;
-    // Leave the adjacent pier's E interaction available after a water respawn.
-    const targets=[['mirror',mirror.cx+dx,79],['lamp',lamp.pivot[0],62],['rocket',launcher.x,33]];
-    if(dx<-93)targets.push(['door',door.x+door.w/2,52]);
-    if(keyReady&&!collected)targets.push(['key',lock.x,68]);
-    return targets.map(([id,x,range])=>({id,d:Math.abs(x-p.x),range})).filter(a=>a.d<=a.range).sort((a,b)=>a.d-b.d)[0];
-  }
+  });
+  h.bind('park-firework',{interact:fire});
+
   function fire() {
-    shots++;shotClock=0;
-    const flight = {elapsed:0, duration:.62 + (shots%3)*.05, reach:148 + (shots%3)*12,
-      color:sparkColors[(shots-1)%sparkColors.length]};
+    const cannon=h.object('park-firework');
+    if(!cannon) return;
+    sky.moveTo(cannon.x+cannon.width*98/112-muzzle.x,cannon.y+cannon.height*18/119-muzzle.y);
+    shots++; shotClock=0;
+    const flight={elapsed:0,duration:.62+(shots%3)*.05,reach:148+(shots%3)*12,color:colors[(shots-1)%colors.length]};
     flights.push(flight);
-    const peak = rocketPoint(flight,flight.duration);
+    const peak=rocketPoint(flight,flight.duration);
     bursts.push(makeBurst(peak.x,peak.y,52,32,flight.duration,shots*793));
     if(shots%8===0) {
-      for (let i=0;i<6;i++){
-        const x=[1340,1870,1190,1620,1930,1490][i],y=[125,165,90,112,86,75][i];
-        bursts.push(makeBurst(x,y,[70,79,53,72,62,84][i],i===5?62:43,.16+i*.27,shots*127+i,i%2));
-      }
+      const finale=[[250,111,70],[780,151,79],[100,76,53],[530,98,72],[840,72,62],[400,61,84]];
+      finale.forEach(([x,y,r],i)=>bursts.push(makeBurst(x,y,r,i===5?62:43,.16+i*.27,shots*127+i,i%2)));
       h.complete('park.fireworks.finale',{launches:shots});
     }
     h.complete('park.fireworks.launch',{launches:shots});
-    paintSky();
-    pyroClock=0;
+    paintSky(); skyClock=0;
   }
   function paintSky() {
-    const c=pyros.ctx;c.clearRect(0,0,pyros.canvas.width,pyros.canvas.height);
-    c.save();c.translate(-1090,-14);
+    const c=sky.ctx;
+    c.clearRect(0,0,sky.canvas.width,sky.canvas.height);
     if(shotClock<.24) {
-      const t=shotClock/.24, g=c.createRadialGradient(launcher.muzzleX,launcher.muzzleY,1,launcher.muzzleX,launcher.muzzleY,26);
-      g.addColorStop(0,'rgba(255,247,197,.9)');g.addColorStop(.4,'rgba(255,166,86,.35)');
-      g.addColorStop(1,'rgba(255,110,83,0)');
-      c.save();c.globalAlpha=1-t;c.fillStyle=g;c.fillRect(launcher.muzzleX-26,launcher.muzzleY-26,52,52);c.restore();
+      const {x,y}=muzzle, g=c.createRadialGradient(x,y,1,x,y,26);
+      g.addColorStop(0,'rgba(255,247,197,.9)');g.addColorStop(.4,'rgba(255,166,86,.35)');g.addColorStop(1,'rgba(255,110,83,0)');
+      c.save();c.globalAlpha=1-shotClock/.24;c.fillStyle=g;c.fillRect(x-26,y-26,52,52);c.restore();
     }
-    for(const flight of flights)paintRocket(c,flight);
-    for(const b of bursts)paintBurst(c,b);
-    c.restore();pyros.dirty();pyros.visible(bursts.length>0);
+    flights.forEach(f=>paintRocket(c,f)); bursts.forEach(b=>paintBurst(c,b));
+    sky.dirty(); sky.visible(bursts.length>0);
   }
-  function interact() {
-    if(!h.enabled()||!h.player().active)return false;
-    if(aiming){aiming=false;h.holdMovement(false);needsBeam=true;return true;}
-    const item=nearby();if(!item)return false;
-    if(item.id==='mirror'){
-      held=true;lastPlayerX=h.player().x;
-    } else if(item.id==='door') {
-      opened=true;needsMirror=true;h.complete('park.mirror.secret-door');
-      h.say('你推开了镜后的小门。门里透出一束暖光。','You open the door behind the glass. Warm light spills out.');
-    } else if(item.id==='lamp'){
-      aiming=true;h.holdMovement(true);needsBeam=true;
-    } else if(item.id==='key'){
-      collected=true;h.complete('park.mirror.golden-key');needsBeam=true;
-      h.say('获得金钥匙。','Golden key collected.');
-    } else if(item.id==='rocket')fire();
-    return true;
+  function paintDoor() {
+    const c=aperture.ctx;
+    c.clearRect(0,0,59,82);
+    c.save();c.beginPath();c.moveTo(7,79);c.lineTo(7,19);
+    c.quadraticCurveTo(29.5,-10,52,19);c.lineTo(52,79);c.closePath();c.clip();
+    const light=c.createLinearGradient(0,0,59,82);
+    light.addColorStop(0,'#2c1837');light.addColorStop(.53,'#68405a');light.addColorStop(1,'#e99e60');
+    c.fillStyle=light;c.fillRect(0,0,59,82);
+    for(let i=0;i<9;i++){
+      c.fillStyle=i%3?'#c67a68':'#f2c387'; c.beginPath();
+      c.arc(12+(i*23)%39,23+(i*17)%50,i%3?.6:1.25,0,Math.PI*2);c.fill();
+    }
+    c.restore();
+    if(doorImage.naturalWidth)c.drawImage(doorImage,0,0,59*(1-doorProgress*.79),82);
+    aperture.dirty();doorDirty=false;
   }
-  function update(dt) {
-    const p=h.player(),enabled=h.enabled();
-    if(!enabled||!p.active) {
-      if(aiming){aiming=false;h.holdMovement(false);}
-      held=false;lastPlayerX=null;
-      if(!keyReady&&charge) {charge=0;needsBeam=true;}
-      return;
-    }
-    if(!everActive){for(const l of [mirrorLayer,beam])l.visible(true); everActive=true;}
-    const input=h.input();
-    time+=dt;beamClock+=dt;pyroClock+=dt;shotClock+=dt;
-    if(held){
-      if(!input.e||!p.grounded||Math.abs(p.x-(mirror.cx+dx))>95)held=false;
-      else if(lastPlayerX!==null&&input.move){
-        const previous=dx;
-        dx=limit(dx+p.x-lastPlayerX,-mirror.travel,0);
-        needsMirror=needsMirror||Math.abs(dx-previous)>.005;
-      }
-      lastPlayerX=p.x;
-    }
-    if(opened&&doorAnimation<1){doorAnimation=Math.min(1,doorAnimation+dt*2.1);needsMirror=true;}
-    if(aiming&&input.move){
-      angle=limit(angle+input.move*dt*.65,-1.12,.36);
-      needsBeam=true;
-    }
-    if(!collected&&!keyReady){
-      const aligned=Math.abs(angle-targetAngle)<=.075;
-      const previous=charge;
-      charge=aligned?Math.min(1.5,charge+dt):0;
-      if(charge>=1.5){keyReady=true;h.say('镜中有什么闪了一下。','Something glints in the mirror.');}
-      if(previous!==charge)needsBeam=true;
-    }
-    if(needsMirror)drawMirror();
-    if((needsBeam||(keyReady&&!collected))&&beamClock>=1/30){drawLight();beamClock=0;}
-    if(bursts.length) {
-      for(const flight of flights)flight.elapsed+=dt;
-      flights=flights.filter(flight=>flight.elapsed<flight.duration);
-      for(const b of bursts)b.t+=dt;
-      bursts=bursts.filter(b=>b.t<=1.22);
-      if(pyroClock>=1/30||!bursts.length){paintSky();pyroClock=0;}
+  function illuminate(dt,lamp,key) {
+    if(!lamp || lamp.visible===false || !key){
+      stopAiming(); beam.visible(false); charge=0; lightDirty=true; return;
     }
     if(aiming){
-      highlight('lamp');
-      h.prompt('A / D 转动灯光 · Aim　 E 松手 · Release',0);
-    }else if(held){
-      highlight('mirror');
-      h.prompt('A / D 推拉　松开 E 放手 · Release E to let go',0);
-    }else{
-      const item=nearby();
-      if(item){highlight(item.id);h.prompt(labels[item.id],item.d);}
+      const p=h.player();
+      if(Math.abs(p.x-lamp.cx)>lamp.width*.85 || Math.abs(p.feet-lamp.y-lamp.height)>lamp.height*.85)stopAiming();
+    }
+    if(aiming && h.input().move){
+      angle=clamp(angle+h.input().move*dt*.65,-Math.PI,Math.PI);lightDirty=true;
+    }
+    const swing=(angle-initialAngle)*.72;
+    const ax=0, ay=-.122*lamp.height;
+    const x=lamp.cx+ax*Math.cos(swing)-ay*Math.sin(swing), y=lamp.cy+ax*Math.sin(swing)+ay*Math.cos(swing);
+    const kx=key.cx,ky=key.cy-(ready ? keyBob(clock):0);
+    const alignment=Math.atan2(ky-y,kx-x);
+    const delta=Math.atan2(Math.sin(angle-alignment),Math.cos(angle-alignment));
+    const previous=charge;
+    if(!ready && !collected) {
+      charge=Math.abs(delta)<=.075?Math.min(1.5,charge+dt):0;
+      if(charge>=1.5){ready=true;h.say('镜中有什么闪了一下。','Something glints in the mirror.');}
+    }
+    const size=Math.hypot(kx-x,ky-y);
+    if(previous!==charge || Math.abs(x-previousLampX)>.03 || Math.abs(y-previousLampY)>.03 ||
+      Math.abs(kx-previousKeyX)>.03 || Math.abs(ky-previousKeyY)>.03)lightDirty=true;
+    if(!lightDirty || lightClock<1/30) return;
+    previousLampX=x;previousLampY=y;previousKeyX=kx;previousKeyY=ky;
+    const ex=x+Math.cos(angle)*size,ey=y+Math.sin(angle)*size;
+    const left=Math.min(x,ex,kx)-38, top=Math.min(y,ey,ky)-38;
+    const width=Math.max(x,ex,kx)-left+38,height=Math.max(y,ey,ky)-top+38;
+    beam.setBounds(left,top,width,height);
+    const c=beam.ctx,cw=beam.canvas.width,ch=beam.canvas.height;
+    c.clearRect(0,0,cw,ch);c.save();c.scale(cw/width,ch/height);c.translate(-left,-top);
+    drawRay(c,[x,y],angle,Math.max(1,size),aiming?1:.68);
+    if(!collected && charge>0) {
+      const g=c.createRadialGradient(kx,ky,0,kx,ky,31);
+      g.addColorStop(0,'#ffe9aa88'); g.addColorStop(.35,'#ffbe7a60'); g.addColorStop(1,'#ffa47600');
+      c.globalAlpha=Math.min(1,charge/1.5);c.fillStyle=g;c.fillRect(kx-31,ky-31,62,62);
+    }
+    c.restore();beam.dirty();beam.visible(true);lightDirty=false;lightClock=0;
+  }
+  function update(dt) {
+    if(!h.enabled()||!h.player().active){stopAiming(); if(!ready)charge=0;return;}
+    clock+=dt;lightClock+=dt;skyClock+=dt;shotClock+=dt;
+    const mirror=h.object('park-mirror'),door=h.object('park-door');
+    if(door){doorCenterX=door.cx;doorCenterY=door.cy;}
+    reflection.visible(!!mirror && mirror.visible!==false);
+    if(mirror)reflection.setBounds(mirror.x+mirror.width/198,mirror.y+mirror.height*282/277,mirror.width,mirror.height*122/277);
+    const doorShown=opened && door && exposed();
+    aperture.visible(!!doorShown);
+    if(doorShown){
+      aperture.setBounds(door.x,door.y,door.width,door.height);
+      if(doorProgress<1){doorProgress=Math.min(1,doorProgress+dt*2.1);doorDirty=true;}
+      if(doorDirty)paintDoor();
+    }
+    illuminate(dt,h.object('park-spotlight'),h.object('park-key'));
+    if(bursts.length){
+      for(const f of flights)f.elapsed+=dt;
+      flights=flights.filter(f=>f.elapsed<f.duration);
+      for(const b of bursts)b.t+=dt;
+      bursts=bursts.filter(b=>b.t<=1.22);
+      if(skyClock>=1/30||!bursts.length){ paintSky();skyClock=0; }
     }
   }
-  function dispose(){
-    if(aiming)h.holdMovement(false);
-    for(const l of layers)l.visible(false);
+  function dispose() {
+    stopAiming();
+    for(const l of [...plates,reflection,beam,sky,aperture])l.visible(false);
   }
-  return {interact,update,reset,dispose};
+  return {update,reset,dispose};
 }

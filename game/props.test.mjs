@@ -4,6 +4,56 @@ import * as THREE from '../vendor/three.module.min.js';
 import { createProps } from './props.js?v=20261130-badges';
 import { PANELS } from './scenes.js';
 import { WORLD, samplePath } from './world.js';
+import { scenePropAssets } from './extension/scene-props.js';
+
+test('editor scene objects keep their actions, dependencies and reversible leftward tracks', async t => {
+  mockPropImages(t);
+  const panel = PANELS[2], paint = () => {};
+  const sceneAssets = scenePropAssets([[2, [
+    { id:'mirror', x:280, y:400, width:60, height:85, paint, path:[[310,442.5],[140,442.5]] },
+    { id:'door', x:600, y:440, width:30, height:40, paint, requires:['key'] },
+    { id:'key', x:810, y:452, width:25, height:25, paint, behavior:'disappear' },
+  ]]]);
+  const props = await createProps(new THREE.Scene(), { sceneAssets });
+  function view(id) {
+    const { cx,cy } = props.object(id);
+    const s = panel.start + cx*panel.pixelScale, h=(panel.baseline-cy)*panel.pixelScale;
+    const path = samplePath(s/WORLD.totalLength);
+    const player = { x:path.x+path.nx*h, y:path.y+path.ny*h };
+    props.update(.1, player, path.progress, 32, 20, false);
+    return player;
+  }
+  let opens = 0, pickups = 0;
+  props.bind('door', { interact() { opens++; } });
+  props.bind('key', { interact() { pickups++; } });
+  assert.equal(props.interact(view('door')).type, 'blocked');
+  assert.equal(props.prompt.blocked, true);
+  assert.equal(props.interact(view('key')).type, 'pickup');
+  assert.equal(pickups, 1);
+  assert.equal(props.interact(view('door')).type, 'scene');
+  assert.equal(opens, 1);
+  const oldDoor = props.object('door').cx;
+  const door = props.scenePresets.find(prop=>prop.id==='door');
+  props.edit('door', { s: door.s + 2, behavior:'bounce' });
+  assert.ok(Math.abs(props.object('door').cx-oldDoor-2/panel.pixelScale)<1e-7);
+  props.interact(view('door'));
+  assert.equal(opens, 1, 'an editor reaction replaces the scene action');
+  props.remove('door');
+  assert.equal(props.object('door'), null);
+  await props.add(door);
+  props.interact(view('door'));
+  assert.equal(opens, 2, 'restoring the preset reconnects its original action');
+  const start=props.object('mirror').cx;
+  assert.equal(props.interact(view('mirror')).type, 'ride');
+  assert.equal(props.prompt.rideMode, 'ad');
+  props.stepRide(-1, 4);
+  assert.ok(Math.abs(props.object('mirror').cx-140)<1e-7);
+  assert.equal(props.ridingId,'mirror','the left endpoint allows immediate reversal');
+  props.stepRide(1, 4);
+  assert.ok(Math.abs(props.object('mirror').cx-start)<1e-7);
+  props.exitRide();
+  assert.equal(props.ridingId,null);
+});
 
 function mockPropImages(t) {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => [] }));
@@ -24,6 +74,36 @@ function mockPropImages(t) {
   new DataView(header.buffer).setUint32(20, 4);
   return new Blob([header], { type: 'image/png' });
 }
+
+test('mirror and boat AD hints wait for the first direction press of each ride', async t => {
+  mockPropImages(t);
+  const ids = ['park-mirror', 'park-skiff', 'other-moving-object'];
+  const assets = scenePropAssets([[2, ids.map((id, i) => {
+    const x = 200 + 300*i;
+    return { id, x, y: 440, width: 40, height: 30, paint() {}, path: [[x+20,455],[x+120,455]] };
+  })]]);
+  const props = await createProps(new THREE.Scene(), {sceneAssets:assets});
+  for (const id of ids) {
+    const {s,h} = assets.get(id).definition, path = samplePath(s/WORLD.totalLength);
+    const player = {x:path.x+path.nx*h, y:path.y+path.ny*h};
+    for (let ride=0; ride<2; ride++) {
+      props.update(.01, player, path.progress, 35, 20, false);
+      assert.equal(props.prompt.blocked, false);
+      assert.equal(props.prompt.riding, false);
+      assert.equal(props.interact(player).type, 'ride');
+      props.stepRide(0, 3600);
+      assert.equal(props.prompt.rideMode, 'ad', 'no timeout before a directional press');
+      props.acknowledgeRideInput();
+      // A counts even when the track cannot move farther in that direction.
+      props.stepRide(-1, .1);
+      if (id === 'other-moving-object') assert.equal(props.prompt.rideMode, 'ad');
+      else assert.equal(props.prompt, undefined);
+      props.stepRide(0, 10);
+      assert.equal(props.awaitingRideInput, false);
+      props.exitRide();
+    }
+  }
+});
 
 test('scene props support disappearing, picture reveals and legacy bounce', async (t) => {
   const blob = mockPropImages(t);
