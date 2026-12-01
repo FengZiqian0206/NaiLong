@@ -41,7 +41,7 @@ test('both particle grids cover every rotated viewport corner throughout the ove
             }
           }
           const pixelsPerCell = spacing * w / frame.viewWidth;
-          assert.ok(pixelsPerCell > 5 && pixelsPerCell < 12);
+          assert.ok(pixelsPerCell > 2.5 && pixelsPerCell < 5.2);
         }
       }
     }

@@ -2,7 +2,6 @@ import {addSceneList} from './editor-list.js';
 import * as THREE from '../../vendor/three.module.min.js';
 import { PANELS, worldAt, setCustomColliders, SPAWN } from '../scenes.js?v=20261127e';
 import { WORLD } from '../world.js?v=20261123b';
-import { pigmentPoints } from '../artwork.js?v=20261201-currents';
 import { createMirrors } from './mirrors/index.js';
 import { createCircus } from './circus/index.js';
 import { createLake } from './lake/lake.js?v=20261201-particles';
@@ -18,7 +17,7 @@ const activities = [
   [3, 1604, 621.5, '街边弹球'], [3, 1928, 621.5, '共鸣桶']
 ];
 
-function paintLayer(scene, panel, bounds, pigment) {
+function paintLayer(scene, panel, bounds) {
   const {x, y, width, height, z=0} = bounds;
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(width);
@@ -43,30 +42,12 @@ function paintLayer(scene, panel, bounds, pigment) {
   geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.setIndex(indices);
-  const materialOptions={transparent:true,side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false,toneMapped:false};
-  const mat=bounds.background ? new THREE.ShaderMaterial({
-    ...materialOptions,
-    uniforms:{...pigment,picture:{value:map}},
-    vertexShader:`
-      varying vec2 artworkUV,artWorld;
-      void main(){
-        artworkUV=uv;
-        artWorld=(modelMatrix*vec4(position,1.)).xy;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`
-      uniform sampler2D picture;
-      varying vec2 artworkUV;
-      ${pigmentPoints}
-      void main(){
-        positionPigment();
-        vec4 color=readPigment(picture,artworkUV,0.);
-        gl_FragColor=vec4(pointillistPaint(color.rgb),color.a);
-        #include <colorspace_fragment>
-      }`,
-  }) : new THREE.MeshBasicMaterial({ ...materialOptions,map });
+  const mat=new THREE.MeshBasicMaterial({
+    map,transparent:true,side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false,toneMapped:false,
+  });
   const mesh=new THREE.Mesh(geo,mat);
-  mesh.renderOrder=1.15 + Math.max(-.1,Math.min(.9,z));
+  // The shoreline belongs to the background sampled by the rising particles.
+  mesh.renderOrder=bounds.background ? .22 : 1.15 + Math.max(-.1,Math.min(.9,z));
   scene.add(mesh);
   // A vertical shift in painted pixels follows the local normal around the ring.
   // Keep both rows of vertices on the GPU, including on the bobbing ferry.
@@ -121,7 +102,7 @@ function createKart(h) {
   };
 }
 
-export function createReview({scene,root,canvas,player,keys,clearInput,pigment,snapCamera,interactive,closeEditor,previewRoom}) {
+export function createReview({scene,root,canvas,player,keys,clearInput,snapCamera,interactive,closeEditor,previewRoom}) {
   const instances=[], dynamic=new Map(), complete=new Map(), holds=new Set();
   let rail=null;
   let editorBlocks=[], modalOwner=null, hint='', timer=0, active=true;
@@ -185,7 +166,7 @@ export function createReview({scene,root,canvas,player,keys,clearInput,pigment,s
     const panel=PANELS[index];
     return {root,ceiling:engage,enabled:()=>locate(panel).active,player:()=>locate(panel),
       input:()=>({move:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),e:keys.has('KeyE')}),
-      layer:bounds=>paintLayer(scene,panel,bounds,pigment),
+      layer:bounds=>paintLayer(scene,panel,bounds),
       prompt:message=>{if(locate(panel).active && !modalOwner && !hint)hint=message;},
       highlight(value){if(!target && !rail && !modalOwner && locate(panel).active)target=value;},
       status(value){if(!modalOwner && locate(panel).active)activityText=value;},

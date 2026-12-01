@@ -50,99 +50,6 @@ function rowAlongRoad(anchors,x) {
   return anchors.at(-1)[1];
 }
 const paintMargin=.14;
-const pigmentSpacing=.077;
-export const pigmentPoints=`
-  uniform vec2 pointBands;
-  uniform float pigmentTime;
-  varying vec2 artWorld;
-  vec2 pointSampleOffset;
-  float pointCoverage,pointTone;
-
-  vec2 pigmentHash(vec2 cell){
-    vec3 bits=fract(cell.xyx*vec3(.1031,.103,.0973));
-    bits+=dot(bits,bits.yzx+33.33);
-    return fract((bits.xx+bits.yz)*bits.zy);
-  }
-
-  vec2 pigmentNoise(vec2 p){
-    vec2 cell=floor(p),f=fract(p);
-    f=f*f*(3.-2.*f);
-    return mix(mix(pigmentHash(cell),pigmentHash(cell+vec2(1,0)),f.x),
-      mix(pigmentHash(cell+vec2(0,1)),pigmentHash(cell+vec2(1)),f.x),f.y);
-  }
-
-  vec2 flowingPigment(vec2 world){
-    vec2 noise=pigmentNoise(world*.24+pigmentTime*vec2(.24,-.16))-.5;
-    vec2 p=world+noise*2.2;
-    // Each eddy runs down to zero before its tile boundary. The noise above
-    // carries neighboring grains through both quiet areas and rotating ones.
-    vec2 tile=floor(p/12.);
-    vec2 seed=pigmentHash(tile+vec2(5.,23.));
-    vec2 radial=p-(tile+.5+(seed-.5)*.18)*12.;
-    float falloff=1.-smoothstep(.1,1.,dot(radial,radial)/22.);
-    float angle=falloff*1.45*sin(pigmentTime*.62+seed.y*6.283);
-    float c=cos(angle),s=sin(angle);
-    return mat2(.934,.357,-.357,.934)*(p+(mat2(c,s,-s,c)*radial-radial));
-  }
-
-  vec4 pigmentLayer(vec2 field,float spacing,float pixelWidth){
-    vec2 grid=field/spacing;
-    grid.x+=.5*mod(floor(grid.y),2.);
-    vec2 cell=floor(grid),seed=pigmentHash(cell+17.*spacing);
-    vec2 jitter=(seed-.5)*.35;
-    vec2 offset=.5+jitter-fract(grid);
-    float tone=fract(seed.x*3.1+seed.y*5.6);
-    float radius=mix(.25,.345,tone);
-    float footprint=pixelWidth/spacing;
-    // Contain each disc in its own cell, including its feather. Average marks
-    // smaller than a screen pixel to keep moving specks from scintillating.
-    float aa=clamp(.48*footprint,.035,.16);
-    float edge=.5-max(abs(jitter.x),abs(jitter.y));
-    float coverage=1.-smoothstep(radius-aa,min(edge,radius+aa),length(offset));
-    float resolved=1.-smoothstep(.48,1.05,footprint);
-    return vec4(offset*spacing*resolved,mix(.275,coverage,resolved),mix(.5,tone,resolved));
-  }
-
-  void positionPigment(){
-    vec2 field=flowingPigment(artWorld);
-    vec2 right=dFdx(field),up=dFdy(field);
-    float pixelWidth=max(length(right),length(up));
-    vec4 dotPaint=pigmentLayer(field,pointBands.x,pixelWidth);
-    if(pointBands.y>0.){
-      vec4 coarse=pigmentLayer(field,pointBands.x*2.,pixelWidth);
-      vec2 weighted=mix(dotPaint.xy*dotPaint.z,coarse.xy*coarse.z,pointBands.y);
-      dotPaint=mix(dotPaint,coarse,pointBands.y);
-      dotPaint.xy=weighted/max(.015,dotPaint.z);
-    }
-    pointCoverage=dotPaint.z;
-    pointTone=dotPaint.w;
-    // Convert the nearby grain center back to screen space. Its color stays
-    // attached to the local illustration even when a current crosses a curb.
-    float det=right.x*up.y-right.y*up.x;
-    vec2 offset=dotPaint.xy;
-    pointSampleOffset=abs(det)<1e-8?vec2(0.):clamp(vec2(offset.x*up.y-offset.y*up.x,
-      right.x*offset.y-right.y*offset.x)/det,-2.,2.);
-  }
-
-  vec4 readPigment(sampler2D art,vec2 uv,float lod){
-    vec4 original=texture2D(art,uv,lod);
-    vec2 dx=dFdx(uv),dy=dFdy(uv);
-    // Keep mip derivatives continuous while the color is sampled at a snapped
-    // point center. Image silhouettes then stay readable even far from the ring.
-    vec2 center=uv+dx*pointSampleOffset.x+dy*pointSampleOffset.y;
-    float mipScale=exp2(lod);
-    vec4 pigment=textureGrad(art,center,dx*mipScale,dy*mipScale);
-    original.rgb=mix(original.rgb,pigment.rgb,.88*pointCoverage*smoothstep(.01,.30,pigment.a));
-    return original;
-  }
-
-  vec3 pointillistPaint(vec3 color){
-    // Keep the image legible in gaps while the denser clusters carry its chroma.
-    float value=dot(color,vec3(.2126,.7152,.0722));
-    vec3 wash=mix(vec3(value),color,.94)*.82;
-    vec3 pigment=max(color+.13*(color-value),0.)*mix(1.22,1.57,pointTone);
-    return mix(wash,pigment,pointCoverage);
-  }`;
 const edgePaint=`
   uniform float overviewSoftness;
 
@@ -153,7 +60,7 @@ const edgePaint=`
     float inside=(sky?.17:clamp(roadRow*.63,.035,.13))
       +overviewSoftness*(sky?.11:.075);
     float hazeBias=overviewSoftness*1.18;
-    vec4 picture=readPigment(art,uv,hazeBias);
+    vec4 picture=texture2D(art,uv,hazeBias);
     if(inset>=inside) return picture;
 
     // Let broad, low-frequency washes replace detail before the real edge.
@@ -409,12 +316,8 @@ const nightPaint=`
     return mix(day,night,nightAmount);
   }`;
 
-export function createPigmentUniforms() {
-  return { pointBands:{value:new THREE.Vector2(pigmentSpacing,0)}, pigmentTime:{value:0} };
-}
-
 export async function addArtwork(scene,initialView,initialWidth,initialHeight,
-  {night={value:0},pigment=createPigmentUniforms()}={}) {
+  {night={value:0}}={}) {
   const loader=new THREE.TextureLoader();
   const nightTime={value:0};
   const closingAmount={value:0};
@@ -437,23 +340,21 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
     geometry.setAttribute('paintWarp',new THREE.Float32BufferAttribute(warp,4));
     geometry.setIndex(indices);
     const material=new THREE.ShaderMaterial({
-      uniforms:{nightAmount:night,nightTime,overviewSoftness,...pigment,nightHome:{value:0},nightBand:{value:new THREE.Vector2(1,0)},...uniforms},
+      uniforms:{nightAmount:night,nightTime,overviewSoftness,nightHome:{value:0},nightBand:{value:new THREE.Vector2(1,0)},...uniforms},
       vertexShader:`attribute vec4 paintWarp;
-        varying vec2 artworkUV,artWorld;
+        varying vec2 artworkUV;
         varying vec4 artworkWarp;
         void main(){
-          artworkUV=uv;artworkWarp=paintWarp;artWorld=position.xy;
+          artworkUV=uv;artworkWarp=paintWarp;
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         }`,
       fragmentShader:`varying vec2 artworkUV;
         varying vec4 artworkWarp;
         ${nightPaint}
-        ${pigmentPoints}
         ${fragment}
         void main(){
-          positionPigment();
           gl_FragColor=paint(artworkUV);
-          gl_FragColor.rgb=pointillistPaint(nightGrade(gl_FragColor.rgb,artworkUV));
+          gl_FragColor.rgb=nightGrade(gl_FragColor.rgb,artworkUV);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -650,14 +551,8 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
   let overviewLoad=null;
   function update(progress,view,width,height,overview=false,overviewBlend=0,initial=false) {
     nightTime.value=performance.now()*.001;
-    pigment.pigmentTime.value=nightTime.value;
     closingAmount.value=overview?THREE.MathUtils.smoothstep(Math.min(width,height),42,76):0;
     overviewSoftness.value=THREE.MathUtils.smoothstep(overviewBlend,.08,.9);
-    // Octaves keep the dots legible through zoom while their positions stay
-    // fixed in world space. Crossfade softly as the next octave takes over.
-    const detail=Math.log2(Math.max(1,height/28));
-    const band=Math.floor(detail);
-    pigment.pointBands.value.set(pigmentSpacing*2**band,THREE.MathUtils.smoothstep(detail-band,.15,.96));
     const s=progress*WORLD.totalLength;
     const arc=viewportArc(view,width,height);
     const firstFrame=initial?[]:null;
