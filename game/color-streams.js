@@ -152,7 +152,8 @@ const fragmentShader = `
 
     float sky = 1. - smoothstep(.51, .60, localHeight);
     vec3 paint = mix(pigment, mix(glitch, fluid, liquid), smoothstep(0., .18, along));
-    float alpha = strength * edge * roots * tip * mix(breaks * flash, fold, liquid) * sky;
+    float liquidFade = mix(.94, .72, smoothstep(.12, .94, along));
+    float alpha = strength * edge * roots * tip * mix(breaks * flash, fold * liquidFade, liquid) * sky;
     gl_FragColor = vec4(paint, alpha);
     #include <colorspace_fragment>
   }
