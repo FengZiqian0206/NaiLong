@@ -1,11 +1,12 @@
-import {paintKey, drawRay, makeBurst, paintBurst} from './paint.js';
+import {keyBob, paintKeyMask, paintKey, drawRay, makeBurst, paintBurst} from './paint.js';
 
 // Geometry is in the native level-3 painting, not browser or camera pixels.
 const mirror = {x:209,y:250,w:198,h:277,cx:305,travel:150};
 const lamp = {x:394,y:380,w:102,h:119,pivot:[457,473],glow:[445,425]};
 const lock = {x:574,y:412};
 const door = {x:293,y:439,w:59,h:82};
-const launcher = {x:1686, muzzleX:1735,muzzleY:416};
+const launcher = {x:1686, muzzleX:1738, muzzleY:425};
+const sparkColors = ['#ffd78a','#ff9d92','#c7b2ff','#9fe6d9'];
 const initialAngle = -.80;
 const targetAngle = Math.atan2(lock.y-lamp.glow[1],lock.x-lamp.glow[0]);
 const limit = (value,min,max)=>Math.max(min,Math.min(max,value));
@@ -17,30 +18,111 @@ const labels = {
   rocket:'E 点烟花 · Light a firework',
 };
 
+// The launcher is part of the panorama. Trace its painted muzzle, barrel and plinth.
+const launcherMask = {
+  id:'park-firework',x:1640,y:407,width:112,height:119,
+  paint(c) {
+    c.save(); c.translate(-1640,-407);
+    c.beginPath(); c.moveTo(1727,413);
+    c.quadraticCurveTo(1728,403,1739,418); c.quadraticCurveTo(1756,443,1744,440);
+    c.lineTo(1707,470); c.quadraticCurveTo(1715,480,1701,487);
+    c.lineTo(1706,509); c.lineTo(1710,510); c.lineTo(1710,521);
+    c.lineTo(1656,521); c.lineTo(1656,512); c.lineTo(1662,511);
+    c.lineTo(1664,505); c.lineTo(1670,505); c.lineTo(1671,492);
+    c.quadraticCurveTo(1659,489,1655,477); c.quadraticCurveTo(1647,477,1645,487);
+    c.lineTo(1644,482); c.quadraticCurveTo(1647,477,1653,476);
+    c.quadraticCurveTo(1646,467,1657,459); c.lineTo(1659,462);
+    c.lineTo(1690,440); c.quadraticCurveTo(1691,431,1695,439);
+    c.closePath(); c.fill(); c.restore();
+  }
+};
+
 function image(name) {
   const img = new Image();
   img.src = new URL('./'+name+'.webp',import.meta.url).href;
   return img;
 }
 
+// The first few pixels follow the painted barrel. The head then bends slightly
+// upward, leaving a short trail along its actual flight path.
+function rocketPoint(flight, elapsed) {
+  const t = limit(elapsed / flight.duration, 0, 1);
+  const dx = flight.reach * t * (1.25 - .25 * t);
+  return {x:launcher.muzzleX + dx, y:launcher.muzzleY - .66 * dx - 20 * t * t};
+}
+
+function paintRocket(c, flight) {
+  const head = rocketPoint(flight, flight.elapsed);
+  const tail = rocketPoint(flight, flight.elapsed - .15);
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  if (flight.elapsed > 0) {
+    const trail = c.createLinearGradient(tail.x,tail.y,head.x,head.y);
+    trail.addColorStop(0,'transparent');
+    trail.addColorStop(.64,flight.color);
+    trail.addColorStop(1,'#fff3bb');
+    c.strokeStyle = trail;
+    c.lineWidth = 2.5;
+    c.lineCap = 'round';
+    c.beginPath(); c.moveTo(tail.x,tail.y); c.lineTo(head.x,head.y); c.stroke();
+    for (let i=1;i<=3;i++) {
+      if (flight.elapsed < .05*i) continue;
+      const ember = rocketPoint(flight, flight.elapsed - .05*i);
+      c.fillStyle = flight.color;
+      c.globalAlpha = .8 - i*.16;
+      c.beginPath(); c.arc(ember.x,ember.y+i*i*.38,1.3-i*.17,0,Math.PI*2); c.fill();
+    }
+  }
+  c.globalAlpha = .25;
+  c.fillStyle = flight.color;
+  c.beginPath(); c.arc(head.x,head.y,6,0,Math.PI*2); c.fill();
+  c.globalAlpha = 1;
+  c.fillStyle = '#fff6d7';
+  c.beginPath(); c.arc(head.x,head.y,2.4,0,Math.PI*2); c.fill();
+  c.restore();
+}
+
 export function createMirrors(h) {
   const art = Object.fromEntries(['mirror','mirror-back','door','lamp','lamp-back','echo','echo-back'].map(name=>[name,image(name)]));
   const mirrorLayer=h.layer({x:mirror.x-mirror.travel-3,y:mirror.y,width:mirror.w+mirror.travel+4,height:406});
   const beam=h.layer({x:380,y:265,width:290,height:257});
-  const pyros=h.layer({x:1090,y:14,width:950,height:445});
+  const pyros=h.layer({x:1090,y:14,width:950,height:445,z:.17});
   const layers=[mirrorLayer,beam,pyros];
   let dx,held,lastPlayerX,aiming,angle,time,charge,keyReady,collected,opened,doorAnimation;
-  let shots,shotClock,bursts,needsMirror,needsBeam,beamClock,pyroClock,everActive;
+  let shots,shotClock,flights,bursts,needsMirror,needsBeam,beamClock,pyroClock,everActive;
   const reset=()=>{
     dx=0;held=false;lastPlayerX=null;aiming=false;angle=initialAngle;
     charge=0;keyReady=false;collected=false;opened=false;doorAnimation=0;
-    shots=0;time=0;shotClock=5;bursts=[];needsMirror=true;needsBeam=true;beamClock=0;pyroClock=0;everActive=false;
+    shots=0;time=0;shotClock=5;flights=[];bursts=[];needsMirror=true;needsBeam=true;beamClock=0;pyroClock=0;everActive=false;
     for(const l of layers)l.visible(false);
     h.holdMovement(false);
   };
   reset();
   for(const img of Object.values(art))img.addEventListener('load',()=>{needsMirror=true;needsBeam=true;});
   const ready=img=>img.complete&&img.naturalWidth>0;
+  const targets = {
+    mirror:{id:'park-mirror',x:mirror.x,y:mirror.y,width:mirror.w,height:mirror.h,
+      paint(c){c.drawImage(art.mirror,0,0);}},
+    door:{id:'park-door',x:door.x,y:door.y,width:door.w,height:door.h,
+      paint(c){c.drawImage(art.door,0,0,targets.door.version,door.h);}},
+    lamp:{id:'park-spotlight',x:367,y:365,width:189,height:143,
+      paint(c){
+        c.save(); c.translate(lamp.pivot[0]-targets.lamp.x,lamp.pivot[1]-targets.lamp.y);
+        c.rotate(targets.lamp.version/40);
+        c.drawImage(art.lamp,lamp.x-lamp.pivot[0],lamp.y-lamp.pivot[1]); c.restore();
+      }},
+    key:{id:'park-key',x:lock.x-24,y:lock.y-24,width:48,height:48,paint:paintKeyMask},
+    rocket:launcherMask
+  };
+  function highlight(id) {
+    if(art[id]&&!ready(art[id]))return;
+    const target=targets[id];
+    if(id==='mirror')target.x=mirror.x+Math.round(dx);
+    if(id==='door')target.version=Math.round(door.w*(1-doorAnimation*.79));
+    if(id==='lamp')target.version=Math.round((angle-initialAngle)*.72*40);
+    if(id==='key')target.y=lock.y+keyBob(time)-24;
+    h.highlight(target);
+  }
   function drawMirror() {
     const c=mirrorLayer.ctx,ox=mirror.x-mirror.travel-3,oy=mirror.y;
     c.clearRect(0,0,mirrorLayer.canvas.width,mirrorLayer.canvas.height);
@@ -97,27 +179,29 @@ export function createMirrors(h) {
   }
   function nearby() {
     const p=h.player();if(!p.active||Math.abs(p.feet-530)>83)return null;
-    const targets=[['mirror',mirror.cx+dx,79],['lamp',lamp.pivot[0],62],['rocket',launcher.x,50]];
+    // Leave the adjacent pier's E interaction available after a water respawn.
+    const targets=[['mirror',mirror.cx+dx,79],['lamp',lamp.pivot[0],62],['rocket',launcher.x,33]];
     if(dx<-93)targets.push(['door',door.x+door.w/2,52]);
     if(keyReady&&!collected)targets.push(['key',lock.x,68]);
     return targets.map(([id,x,range])=>({id,d:Math.abs(x-p.x),range})).filter(a=>a.d<=a.range).sort((a,b)=>a.d-b.d)[0];
   }
   function fire() {
     shots++;shotClock=0;
-    // Local firework bursts immediately at the mouth; every eighth launches a sky sequence.
-    bursts.push(makeBurst(launcher.muzzleX+29,launcher.muzzleY-20,34,24,0,shots*793));
+    const flight = {elapsed:0, duration:.62 + (shots%3)*.05, reach:148 + (shots%3)*12,
+      color:sparkColors[(shots-1)%sparkColors.length]};
+    flights.push(flight);
+    const peak = rocketPoint(flight,flight.duration);
+    bursts.push(makeBurst(peak.x,peak.y,52,32,flight.duration,shots*793));
     if(shots%8===0) {
       for (let i=0;i<6;i++){
         const x=[1340,1870,1190,1620,1930,1490][i],y=[125,165,90,112,86,75][i];
         bursts.push(makeBurst(x,y,[70,79,53,72,62,84][i],i===5?62:43,.16+i*.27,shots*127+i,i%2));
       }
       h.complete('park.fireworks.finale',{launches:shots});
-      h.say('第八声升上夜空。','The eighth spark lights the skyline.');
-    } else if(shots===1){
-      h.say('引线旁刻着八颗星。','Eight stars are etched beside the fuse.');
     }
     h.complete('park.fireworks.launch',{launches:shots});
-    pyros.visible(true);pyroClock=1;
+    paintSky();
+    pyroClock=0;
   }
   function paintSky() {
     const c=pyros.ctx;c.clearRect(0,0,pyros.canvas.width,pyros.canvas.height);
@@ -128,6 +212,7 @@ export function createMirrors(h) {
       g.addColorStop(1,'rgba(255,110,83,0)');
       c.save();c.globalAlpha=1-t;c.fillStyle=g;c.fillRect(launcher.muzzleX-26,launcher.muzzleY-26,52,52);c.restore();
     }
+    for(const flight of flights)paintRocket(c,flight);
     for(const b of bursts)paintBurst(c,b);
     c.restore();pyros.dirty();pyros.visible(bursts.length>0);
   }
@@ -183,15 +268,21 @@ export function createMirrors(h) {
     if(needsMirror)drawMirror();
     if((needsBeam||(keyReady&&!collected))&&beamClock>=1/30){drawLight();beamClock=0;}
     if(bursts.length) {
+      for(const flight of flights)flight.elapsed+=dt;
+      flights=flights.filter(flight=>flight.elapsed<flight.duration);
       for(const b of bursts)b.t+=dt;
       bursts=bursts.filter(b=>b.t<=1.22);
       if(pyroClock>=1/30||!bursts.length){paintSky();pyroClock=0;}
     }
-    if(aiming)h.prompt('A / D 转动灯光 · Aim　 E 松手 · Release',0);
-    else if(held)h.prompt('A / D 推拉　松开 E 放手 · Release E to let go',0);
-    else{
+    if(aiming){
+      highlight('lamp');
+      h.prompt('A / D 转动灯光 · Aim　 E 松手 · Release',0);
+    }else if(held){
+      highlight('mirror');
+      h.prompt('A / D 推拉　松开 E 放手 · Release E to let go',0);
+    }else{
       const item=nearby();
-      if(item)h.prompt(labels[item.id],item.d);
+      if(item){highlight(item.id);h.prompt(labels[item.id],item.d);}
     }
   }
   function dispose(){

@@ -3,6 +3,7 @@ import {WORLD,PHYSICS,goalLapProgress,createPlayer,resetPlayer,stepPlayer,neares
 import {nearestPath} from './world.js?v=20261123b';
 import {COLLIDERS,SPAWN,GOAL,PANELS,TRANSITIONS,SCENE_LENGTH,LEVEL3_ENTRY_RAMP,worldAt,floorPoint,setCustomColliders} from './scenes.js?v=20261127e';
 import {createCharacterActions} from './character-actions.js?v=20261127e';
+import {createFerry,LEFT,RIGHT,START_X,END_X,BOAT_WIDTH,DECK_Y,WATER_Y} from './extension/lake/ferry.js';
 
 const dt=PHYSICS.fixedDt;
 assert.equal(WORLD.radius,.62,'art replacement preserves character size');
@@ -38,8 +39,8 @@ assert.ok(PANELS.every(p=>p.image),'all six scenes have artwork');
 assert.equal(TRANSITIONS.length,6,'every scene including six has an exit transition');
 for(const [i,bridge] of TRANSITIONS.entries()) {
   assert.equal(bridge.index,i);
-  assert.ok(Math.abs(bridge.length-SCENE_LENGTH*1380/2172)<1e-8,'transition width preserves the supplied artwork proportion');
-  assert.ok(Math.abs(bridge.start-PANELS[i].start-SCENE_LENGTH)<1e-8);
+  assert.ok(Math.abs(bridge.length+PANELS[i].length-SCENE_LENGTH*(1+1380/2172))<1e-8,'the lake and its approach preserve the sector length');
+  assert.ok(Math.abs(bridge.start-PANELS[i].start-PANELS[i].length)<1e-8);
   assert.ok(Math.abs(bridge.end-(i<5?PANELS[i+1].start:WORLD.totalLength))<1e-8);
 }
 assert.equal(new Set(COLLIDERS.filter(c=>c.sceneIndex>=0).map(c=>c.sceneIndex)).size,6);
@@ -48,11 +49,45 @@ for(let scene=0;scene<6;scene++) {
   assert.equal(platforms.size,PANELS[scene].source.platforms.length,'every source platform has a real collider');
 }
 const lake=PANELS[2];
-const waterCentre=worldAt(lake.start+1891*lake.pixelScale);
+const waterCentre=worldAt(lake.start+(LEFT+RIGHT)/2*lake.pixelScale);
 assert.ok(nearestSurface(waterCentre.x,waterCentre.y).surfaceDistance>WORLD.radius,
   'the lake has an open water gap between its landing stages');
-assert.deepEqual(PANELS.slice(0,5).map(panel=>panel.source.platforms.length),[3,1,2,1,1],
+// Sprint from the tip of the moored boat in either direction. A second jump
+// timed as late as possible must still splash on the original half of the lake.
+for(const direction of [-1,1]){
+  const dock=direction>0?START_X:END_X;
+  const deck=lake.start+dock*lake.pixelScale;
+  setCustomColliders([{id:'lake-skiff',s:deck,h:(lake.baseline-DECK_Y-6.5)*lake.pixelScale,
+    width:(BOAT_WIDTH-6)*lake.pixelScale,height:13*lake.pixelScale}]);
+  const start=worldAt(deck+direction*(BOAT_WIDTH/2+4)*lake.pixelScale,
+    (lake.baseline-DECK_Y)*lake.pixelScale+WORLD.radius);
+  const runner=createPlayer();
+  Object.assign(runner,start,{grounded:true,vx:start.tx*PHYSICS.speed*direction,vy:start.ty*PHYSICS.speed*direction});
+  let splash;
+  for(let step=0;step<320;step++){
+    const feet=lake.baseline-(Math.hypot(runner.x,runner.y)-WORLD.ringRadius-WORLD.radius)/lake.pixelScale;
+    if(feet>=WATER_Y-1){splash=(runner.progress*WORLD.totalLength-lake.start)/lake.pixelScale;break;}
+    const lateJump=step>60 && feet>WATER_Y-5 && !runner.airJumpUsed;
+    stepPlayer(runner,{move:direction,jump:step===0||lateJump},dt);
+  }
+  assert.equal(runner.jumps,2);
+  assert.ok(direction*(splash-(LEFT+RIGHT)/2)<0,'even a running double jump from the docked bow returns to the departure bank');
+}
+setCustomColliders([]);
+assert.deepEqual(PANELS.slice(0,5).map(panel=>panel.source.platforms.filter(line=>!line.signPart).length),[3,1,2,1,1],
   'the first five scenes retain their floor strips');
+// All four pieces of the silver sign must actually catch a falling player and allow takeoff.
+const signPanel=PANELS[3];
+for(const [part,x,top] of [['upperDisc',559,450],['upperWedge',640,449],['lowerWedge',608,564],['lowerDisc',694,564]]) {
+  const body=createPlayer(), start=worldAt(signPanel.start+x*signPanel.pixelScale,
+    (signPanel.baseline-top+18)*signPanel.pixelScale+WORLD.radius);
+  Object.assign(body,{x:start.x,y:start.y,grounded:false,groundId:null,progress:start.progress});
+  for(let i=0;i<160&&!body.grounded;i++) stepPlayer(body,{move:0},dt);
+  assert.ok(body.grounded,part+' supports the player');
+  assert.equal(signPanel.source.platforms[Number(body.groundId.split(':')[1])]?.signPart,part);
+  stepPlayer(body,{move:0,jump:true},dt);
+  assert.ok(!body.grounded && body.jumps===1 && !body.airJumpUsed,part+' permits a ground jump');
+}
 function tick(p,move=0,jump=false) {
   stepPlayer(p,{move,jump},dt);
   checkContact(p);
@@ -237,6 +272,10 @@ for(const [key,segments] of groups) {
   const up=samplePath(s/WORLD.totalLength),x=(segment.ax+segment.bx)/2,y=(segment.ay+segment.by)/2;
   const point=floorPoint(s);
   const closest=nearestSurface(point.x,point.y);
+  if(PANELS[segment.sceneIndex]?.source.platforms[segment.platformIndex]?.signPart) {
+    assert.equal(closest.platformId,'3:0','the ordinary route passes under the optional metal symbols');
+    continue;
+  }
   assert.equal(closest.platformId,key,'the painted floor owns its contact surface');
   resetPlayer(p);Object.assign(p,point,{grounded:true});
   for(let i=0;i<12;i++) tick(p);
@@ -306,7 +345,8 @@ for(const bridge of TRANSITIONS) {
     assert.ok(p.grounded,'walking continuously across a transition keeps ground contact');
     if(p.groundId==='transition:'+bridge.index) contactFrames++;
   }
-  assert.ok(p.lapProgress*WORLD.totalLength>=bridge.length-.4 && contactFrames>100,
+  const minimumContact=Math.min(100,Math.floor(bridge.length/PHYSICS.speed/dt*.8));
+  assert.ok(p.lapProgress*WORLD.totalLength>=bridge.length-.4 && contactFrames>minimumContact,
     'each transition supports a full uninterrupted walk');
   dedicatedBridgeFrames.push(contactFrames);
 }
@@ -343,6 +383,15 @@ const noOp=()=>{};
 const routeActions=createCharacterActions(p,{
   anticipateJump:noOp,cancelAnticipation:noOp,jump:noOp,land:noOp,reset:noOp,
 },{emit:noOp,reset:noOp});
+const routeFerry=createFerry((id,x,y,width,height)=>{
+  setCustomColliders([{id,s:lake.start+(x+width/2)*lake.pixelScale,
+    h:(lake.baseline-y-height/2)*lake.pixelScale,width:width*lake.pixelScale,height:height*lake.pixelScale}]);
+},dx=>{
+  const ds=dx*lake.pixelScale;
+  const position=worldAt(p.progress*WORLD.totalLength+ds,Math.hypot(p.x,p.y)-WORLD.ringRadius);
+  Object.assign(p,position,{lapProgress:p.lapProgress+ds/WORLD.totalLength});
+});
+let rowing=false;
 let lastJump=-999,maxProgress=0,stalled=0,routeAirFrames=0;
 const visitedScenes=new Set();
 const bridgeContactFrames=Array(6).fill(0);
@@ -352,7 +401,9 @@ for(let frame=0;frame<routeLimit && !p.won;frame++) {
   const s=p.progress*WORLD.totalLength;
   const panel=PANELS.find(p=>s>=p.start && s<=p.start+p.length);
   if(panel) visitedScenes.add(panel.sceneIndex);
-  const danger=panel?.source.platforms.some((line,index,lines)=>{
+  if(p.groundId==='custom:lake-skiff' && Math.abs((s-lake.start)/lake.pixelScale-routeFerry.x)<16)rowing=true;
+  if(routeFerry.x===END_X)rowing=false;
+  const danger=panel!==lake && panel?.source.platforms.some((line,index,lines)=>{
     const edge=panel.start+line.x2*panel.pixelScale, next=lines[index+1];
     return next && (next.x1-line.x2)*panel.pixelScale>1 && s>=edge-1.1 && s<=edge;
   });
@@ -362,9 +413,10 @@ for(let frame=0;frame<routeLimit && !p.won;frame++) {
     lastJump=frame;
     routeActions.requestJump();
   }
-  const move=!p.grounded && p.lapProgress>goalLapProgress-6/WORLD.totalLength?0:1;
+  const move=rowing||(!p.grounded && p.lapProgress>goalLapProgress-6/WORLD.totalLength)?0:1;
   const priorLap=p.lapProgress;
   routeActions.step(move,dt);
+  if(rowing)routeFerry.row(1,dt);
   checkContact(p);
   maxRouteStep=Math.max(maxRouteStep,Math.abs(p.lapProgress-priorLap)*WORLD.totalLength);
   assert.ok(maxRouteStep<1,'unwrapped lap progress has no jumps at the closing seam');
@@ -374,6 +426,7 @@ for(let frame=0;frame<routeLimit && !p.won;frame++) {
   assert.ok(stalled<360,'authored route keeps progressing through platforms and holes '+JSON.stringify({s:p.progress*WORLD.totalLength,time:p.elapsed,ground:p.groundId,jumps:p.jumps,x:p.x,y:p.y,vx:p.vx,vy:p.vy,height:nearestPath(p.x,p.y).distance}));
 }
 assert.ok(p.won && p.lapProgress>=goalLapProgress,'jumping completes a real forward lap');
+assert.equal(routeFerry.x,END_X,'the normal route crosses the entire lake by ferry');
 assert.equal(p.respawnId,routeRespawnId,'the complete normal route has no unintended deaths');
 assert.equal(visitedScenes.size,6,'the playable route crosses all six scenes');
 assert.ok(bridgeContactFrames.slice(0,5).every(frames=>frames>0) && bridgeContactFrames[5]===0,

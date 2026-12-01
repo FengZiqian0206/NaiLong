@@ -11,6 +11,8 @@ opening.bezierCurveTo(24, 181, 20, 145, 14, 119);
 opening.bezierCurveTo(47, 105, 75, 63, 88, 16);
 opening.closePath();
 
+export const curtainTarget = {id:'park-curtain', ...STAGE, paint(ctx){ctx.fill(opening);}};
+
 // The audience stays in front of the performance, including the central aisle.
 const backWall = new Path2D();
 backWall.moveTo(0, 0); backWall.lineTo(360, 0); backWall.lineTo(360, 141);

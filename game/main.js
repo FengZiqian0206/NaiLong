@@ -4,7 +4,7 @@ import { createPainterlyPass } from './painterly-pass.js?v=20261130-brush';
 import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds } from './camera.js?v=20261127d';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
-import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
+import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, panelAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
 import { addArtwork } from './artwork.js?v=20261130-badges';
 import { createCharacter } from './character.js?v=20261127b';
 import { createCharacterActions } from './character-actions.js?v=20261127e';
@@ -113,9 +113,31 @@ const glowIntensity = [.92, .78, 1.13, 1.02, .84, .86];
 const glowColor = new THREE.Color();
 
 // Keep the map north-up and mark only the course between the two ends.
-const mapPoints = WORLD.points.slice(0, Math.floor(endProgress * (WORLD.points.length - 1)) + 1);
-mapPoints.push(worldAt(routeEnd));
-$('map-path').setAttribute('d', mapPoints.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)},${(-p.y).toFixed(2)}`).join(' '));
+const mapEnd = worldAt(routeEnd);
+const radius = WORLD.ringRadius;
+$('map-path').setAttribute('d', `M0,${-radius} A${radius},${radius} 0 ${endProgress > .5 ? 1 : 0} 1 ${mapEnd.x},${-mapEnd.y}`);
+const minimap = $('minimap'), mapPlayer = $('map-player');
+const progressText = $('progress').firstChild, progressFill = $('progress-fill');
+let mapX, mapY, mapUpdatedAt = -Infinity, lastPercent = -1;
+
+function updateRouteHud(now) {
+  if (now - mapUpdatedAt >= 1000 / 30) {
+    mapUpdatedAt = now;
+    const x = Math.round(player.x * 20) / 20, y = Math.round(-player.y * 20) / 20;
+    if (x !== mapX || y !== mapY) {
+      minimap.setAttribute('viewBox', `${x - 42} ${y - 25.2} 84 50.4`);
+      mapPlayer.setAttribute('cx', x);
+      mapPlayer.setAttribute('cy', y);
+      mapX = x; mapY = y;
+    }
+  }
+  const percent = finished ? 100 : Math.min(99, Math.max(0, Math.floor(player.lapProgress / goalLapProgress * 100)));
+  if (percent !== lastPercent) {
+    progressText.nodeValue = String(percent).padStart(2, '0');
+    progressFill.style.width = `${percent}%`;
+    lastPercent = percent;
+  }
+}
 function clearInput() {
   keys.clear();
   actions.cancelJump();
@@ -125,6 +147,7 @@ const popup = createPropPopup($('game'), { clearInput });
 const focusGame = () => canvas.focus({ preventScroll: true });
 const familyPhoto = createFamilyPhoto($('game'), { clearInput, focusGame });
 const propHud = createPropHud($('game'));
+let propPromptVisible = false;
 let review = null;
 let authoredBlocks = [], bookPlatforms = [], bookRetryNotice = 0;
 function syncCollisionBlocks() {
@@ -336,7 +359,9 @@ canvas.addEventListener('pointerdown', () => canvas.focus({ preventScroll: true 
 function resize() {
   const width = window.innerWidth, height = window.innerHeight;
   const nativeRatio = Math.min(window.devicePixelRatio || 1, 2);
-  const pixelRatio = painterly?.enabled ? Math.min(nativeRatio, Math.sqrt(3_000_000 / (width * height))) : nativeRatio;
+  // Bound fullscreen GPU work on high-density displays. The DOM HUD stays at native resolution.
+  const pixelBudget = painterly?.enabled ? 2_073_600 : 3_000_000;
+  const pixelRatio = Math.min(nativeRatio, Math.sqrt(pixelBudget / (width * height)));
   if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height);
   if (painterly?.enabled) painterly.resize();
@@ -423,9 +448,11 @@ function frame(now) {
   const framed = frameRouteEnds(cameraPose, viewWidth, viewHeight, endProgress);
   camera.position.set(framed.x, framed.y, 100);
   camera.rotation.z = framed.angle;
-  camera.left = -viewWidth / 2; camera.right = viewWidth / 2;
-  camera.top = viewHeight / 2; camera.bottom = -viewHeight / 2;
-  camera.updateProjectionMatrix();
+  if (camera.right !== viewWidth / 2 || camera.top !== viewHeight / 2) {
+    camera.left = -viewWidth / 2; camera.right = viewWidth / 2;
+    camera.top = viewHeight / 2; camera.bottom = -viewHeight / 2;
+    camera.updateProjectionMatrix();
+  }
   camera.updateMatrixWorld();
   hero.position.set(player.x, player.y, 0);
   hero.rotation.z = Math.atan2(player.ny, player.nx) - Math.PI / 2 + review.roll;
@@ -457,8 +484,10 @@ function frame(now) {
     schoolBooks.time !== null && schoolBooks.landed < schoolBooks.books.length;
   const bookMessage = bookRetryNotice ? '被砸中两次，回到学校入口 · Back to school entrance'
     : showBookHits ? `被砸中 · Book hits ${schoolBooks.hits} / 2` : '';
-  bookStatus.hidden = !bookMessage;
-  if (bookStatus.textContent !== bookMessage) bookStatus.textContent = bookMessage;
+  if (bookStatus.textContent !== bookMessage) {
+    bookStatus.textContent = bookMessage;
+    bookStatus.hidden = !bookMessage;
+  }
   review.update(delta,!editor.active && !finished && !popup.active && !familyPhoto.active && !schoolDialogue.active && !schoolRace.active,!paused && !document.hidden,camera);
   const canInteract = !review.hasPrompt && propsReady && !finished && !interactionModalOpen() && !schoolRace.active;
   const studentPrompt = canInteract && !riding && !editor.active && canTalkToStudent() ? escort.prompt : null;
@@ -468,18 +497,20 @@ function frame(now) {
     canInteract && !studentPrompt && !racePrompt && !boardPrompt);
   homeNight.value = THREE.MathUtils.damp(homeNight.value, Number(props.nightActive), 5.8, delta);
   updateArtwork(cameraPose.progress, framed, viewWidth, viewHeight);
-  const prompt = review.hasPrompt || review.modal ? null : (studentPrompt ?? racePrompt ?? boardPrompt ?? props.prompt);
+  const panel = panelAt(routePosition);
+  const highlightOnly = panel === PANELS[2] || panel === PANELS[3];
+  const prompt = highlightOnly || review.hasPrompt || review.modal ? null : (studentPrompt ?? racePrompt ?? boardPrompt ?? props.prompt);
   if (prompt) {
     const point = worldAt(prompt.s, prompt.h);
     promptPoint.set(point.x, point.y, 0).project(camera);
     propHud.showPrompt({ x: (promptPoint.x + 1) * canvas.clientWidth / 2,
       y: (1 - promptPoint.y) * canvas.clientHeight / 2, blocked: prompt.blocked, rideMode: prompt.rideMode });
-  } else propHud.showPrompt(null);
-  $('minimap').setAttribute('viewBox', `${player.x - 42} ${-player.y - 25.2} 84 50.4`);
-  $('map-player').setAttribute('cx', player.x); $('map-player').setAttribute('cy', -player.y);
-  const percent = finished ? 100 : Math.min(99, Math.max(0, Math.floor(player.lapProgress / goalLapProgress * 100)));
-  $('progress').innerHTML = `${String(percent).padStart(2, '0')}<span>%</span>`;
-  $('progress-fill').style.width = `${percent}%`;
+    propPromptVisible = true;
+  } else if (propPromptVisible) {
+    propHud.showPrompt(null);
+    propPromptVisible = false;
+  }
+  updateRouteHud(now);
   renderer.info.reset();
   if (painterly) painterly.render(scene, camera);
   else renderer.render(scene, camera);

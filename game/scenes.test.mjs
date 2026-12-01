@@ -25,7 +25,7 @@ for(const part of COLLIDERS) {
 let expectedGroups=TRANSITIONS.length;
 for(const [index,panel] of PANELS.entries()) {
   close(panel.start,index*WORLD.totalLength/6);
-  close(panel.length,SCENE_LENGTH);
+  close(panel.length,SCENE_LENGTH*panel.source.width/(panel.source.artWidth??panel.source.width));
   const center=panel.start+panel.length/2;
   assert.strictEqual(panelAt(center),panel);
   assert.equal(sceneAt(center),index);
@@ -58,9 +58,10 @@ for(const pixelX of [750,1458]) {
   const point=worldAt(pixelX*PANELS[0].pixelScale);
   assert.ok(nearestSurface(point.x,point.y).surfaceDistance>.4,'level1 floor gaps remain open');
 }
-assert.deepEqual(LEVELS.level3.platforms.map(({x1,x2})=>[x1,x2]),[[0,1746],[2036,LEVELS.level3.width]]);
-assert.throws(()=>floorPoint(PANELS[2].start+1891*PANELS[2].pixelScale),RangeError);
-assert.deepEqual(LEVELS.level4.platforms,[{x1:0,y1:624.5,x2:2163,y2:624.5,halfThickness:3}]);
+assert.deepEqual(LEVELS.level3.platforms.map(({x1,x2})=>[x1,x2]),[[0,1746],[3236,LEVELS.level3.width]]);
+assert.throws(()=>floorPoint(PANELS[2].start+2491*PANELS[2].pixelScale),RangeError);
+assert.deepEqual(LEVELS.level4.platforms.filter(line=>!line.signPart),
+  [{x1:0,y1:624.5,x2:2163,y2:624.5,halfThickness:3}]);
 assert.ok(LEVELS.level6.platforms.some(line=>line.y1!==line.y2),'the final bridge follows its painted arch');
 
 const courtyardGate=TRANSITIONS[1];
@@ -96,7 +97,7 @@ function floorCollider(panel,atEnd) {
 for(const transition of TRANSITIONS) {
   const panel=PANELS[transition.index],next=PANELS[(transition.index+1)%6];
   close(transition.start,panel.start+panel.length);
-  close(transition.length,SCENE_LENGTH*1380/2172);
+  close(transition.length+panel.length,SCENE_LENGTH*(1+1380/2172));
   close(transition.end,next.index===0?WORLD.totalLength:next.start);
   const center=(transition.start+transition.end)/2;
   assert.equal(panelAt(center),null);

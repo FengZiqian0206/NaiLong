@@ -12,6 +12,23 @@ export const PHYSICS={speed:10*movementScale,acceleration:48*movementScale,
 export const goalLapProgress=(GOAL.s-SPAWN.s)/WORLD.totalLength;
 const levelSpawns=PANELS.map(panel=>floorPoint(panel.start+.8));
 
+// Adjacent samples are consecutive in the mask. Bound small runs once, retaining
+// their order so contacts at shared endpoints resolve exactly as in the mask.
+const colliderRuns=[];
+for(let start=0;start<COLLIDERS.length;start+=24) {
+  const end=Math.min(start+24,COLLIDERS.length);
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(let i=start;i<end;i++) {
+    const {ax,ay,bx,by,radius}=COLLIDERS[i];
+    minX=Math.min(minX,ax-radius,bx-radius);
+    minY=Math.min(minY,ay-radius,by-radius);
+    maxX=Math.max(maxX,ax+radius,bx+radius);
+    maxY=Math.max(maxY,ay+radius,by+radius);
+  }
+  colliderRuns.push({start,end,minX,minY,maxX,maxY});
+}
+let previousSegment=COLLIDERS[0];
+
 function rememberGround(player,ground,progress) {
   player.respawnScene=ground.sceneIndex;
   let distance=progress-levelSpawns[ground.sceneIndex].progress;
@@ -66,18 +83,25 @@ function closestBlock(x, y, cutoff) {
 
 export function nearestSurface(x,y) {
   let bestSurface=Infinity,bestDistance=0,best,bestT=0,qx=0,qy=0;
-  // ponytail: one character scans the static mask-derived capsules. Add a
-  // spatial grid if profiling shows this scan limiting additional actors.
-  for(const segment of COLLIDERS) {
-    const dx=segment.bx-segment.ax,dy=segment.by-segment.ay;
-    const lengthSq=dx*dx+dy*dy,t=lengthSq?clamp(((x-segment.ax)*dx+(y-segment.ay)*dy)/lengthSq,0,1):0;
-    const px=segment.ax+t*dx,py=segment.ay+t*dy,distSq=(x-px)**2+(y-py)**2;
-    const cutoff=bestSurface+segment.radius;
-    if(cutoff<0 || distSq>=cutoff*cutoff) continue;
-    const distance=Math.sqrt(distSq);
-    bestSurface=distance-segment.radius;bestDistance=distance;
-    best=segment;bestT=t;qx=px;qy=py;
+  // An endpoint of the previous contact is a valid distance bound even after a
+  // teleport. Test every run that could tie it, including runs containing us.
+  let limit=Math.max(0,Math.hypot(x-previousSegment.ax,y-previousSegment.ay)-previousSegment.radius);
+  for(const run of colliderRuns) {
+    const gapX=Math.max(0,run.minX-x,x-run.maxX),gapY=Math.max(0,run.minY-y,y-run.maxY);
+    if(gapX*gapX+gapY*gapY>(limit+1e-8)**2)continue;
+    for(let i=run.start;i<run.end;i++){
+      const segment=COLLIDERS[i],dx=segment.bx-segment.ax,dy=segment.by-segment.ay;
+      const lengthSq=dx*dx+dy*dy,t=lengthSq?clamp(((x-segment.ax)*dx+(y-segment.ay)*dy)/lengthSq,0,1):0;
+      const px=segment.ax+t*dx,py=segment.ay+t*dy,distSq=(x-px)**2+(y-py)**2;
+      const cutoff=bestSurface+segment.radius;
+      if(cutoff<0 || distSq>=cutoff*cutoff) continue;
+      const distance=Math.sqrt(distSq);
+      bestSurface=distance-segment.radius;bestDistance=distance;
+      best=segment;bestT=t;qx=px;qy=py;
+    }
+    limit=Math.min(limit,Math.max(0,bestSurface));
   }
+  previousSegment=best;
   const block = closestBlock(x, y, bestSurface);
   if (block) return block;
   const dx=best.bx-best.ax,dy=best.by-best.ay,length=Math.hypot(dx,dy);

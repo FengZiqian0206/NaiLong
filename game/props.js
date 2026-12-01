@@ -1,3 +1,4 @@
+import { outlineColor, outlineDamping, outlineGLSL } from './prop-highlight.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { WORLD, nearestPath } from './world.js?v=20261123b';
 import { PANELS, worldAt } from './scenes.js?v=20261127e';
@@ -104,29 +105,12 @@ const fragmentShader = `
   uniform vec3 outlineColor;
   varying vec2 spriteUV;
   varying vec2 worldSize;
-  vec4 readArt(vec2 p) {
-    if (p.x < 0. || p.y < 0. || p.x > 1. || p.y > 1.) return vec4(0.);
-    return texture2D(art, p);
-  }
-  float reachAlpha(vec2 p, vec2 size) {
-    float edge = 0.;
-    for (int i = 0; i < 8; i++) {
-      float angle = float(i) * .78539816;
-      edge = max(edge, readArt(p + size * vec2(cos(angle), sin(angle))).a);
-    }
-    return edge;
-  }
+  ${outlineGLSL}
   void main() {
     vec4 color = readArt(spriteUV);
     vec3 paint = sRGBTransferEOTF(vec4(clamp(color.rgb / max(color.a, .002), 0., 1.), 1.)).rgb;
     paint = mix(paint, paint * vec3(.46, .54, .79) + vec3(.009, .016, .040), night);
-    float halo = 0.;
-    if (highlight > .005 && color.a < .99) {
-      float nearEdge = reachAlpha(spriteUV, .115 / worldSize);
-      float farEdge = reachAlpha(spriteUV, .25 / worldSize);
-      halo = max(.96 * smoothstep(.08, .8, nearEdge), .24 * smoothstep(.09, .9, farEdge)) * highlight;
-    }
-    float rim = halo * (1. - color.a);
+    float rim = outlineRim(color.a);
     float alpha = color.a + rim;
     if (alpha < .005) discard;
     gl_FragColor = vec4((paint * color.a + outlineColor * rim) / alpha, alpha * opacity);
@@ -174,7 +158,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
   const collected = new Set();
   const homeAssets = new Map();
   const geometry = new THREE.PlaneGeometry(1, 1, 16, 1);
-  const warm = new THREE.Color('#ffecae');
+  const warm = new THREE.Color(outlineColor);
   const editColor = new THREE.Color('#b5ffee');
   let active = null, selected = null, riding = null, nightDoor = null, zoneLine;
 
@@ -402,7 +386,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
         uniforms.pulse.value = fading ? 1 - .15 * fade : pulseScale(prop.elapsed);
         uniforms.opacity.value = 1 - fade;
         uniforms.highlight.value = THREE.MathUtils.damp(uniforms.highlight.value,
-          prop === active || (editing && selected === prop.id) ? 1 : 0, 18, dt);
+          prop === active || (editing && selected === prop.id) ? 1 : 0, outlineDamping, dt);
         uniforms.outlineColor.value = editing ? editColor : warm;
       }
     },

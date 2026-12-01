@@ -40,7 +40,8 @@
     ]
   },
   "level3": {
-    "width": 2172,
+    "width": 3372,
+    "artWidth": 2172,
     "height": 724,
     "platforms": [
       {
@@ -51,9 +52,9 @@
         "halfThickness": 3
       },
       {
-        "x1": 2036,
+        "x1": 3236,
         "y1": 535,
-        "x2": 2172,
+        "x2": 3372,
         "y2": 535,
         "halfThickness": 3
       }
@@ -69,7 +70,21 @@
         "x2": 2163,
         "y2": 624.5,
         "halfThickness": 3.0
-      }
+      },
+      { "signPart": "upperDisc", "x1": 547, "y1": 463.5, "x2": 550.5, "y2": 455, "halfThickness": 1.5 },
+      { "signPart": "upperDisc", "x1": 550.5, "y1": 455, "x2": 559, "y2": 451.5, "halfThickness": 1.5 },
+      { "signPart": "upperDisc", "x1": 559, "y1": 451.5, "x2": 567.5, "y2": 455, "halfThickness": 1.5 },
+      { "signPart": "upperDisc", "x1": 567.5, "y1": 455, "x2": 571, "y2": 463.5, "halfThickness": 1.5 },
+      { "signPart": "upperWedge", "x1": 580, "y1": 463.5, "x2": 694, "y2": 439.5, "halfThickness": 1.5 },
+      { "signPart": "upperWedge", "x1": 694, "y1": 439.5, "x2": 698, "y2": 440, "halfThickness": 1.5 },
+      { "signPart": "upperWedge", "x1": 698, "y1": 440, "x2": 701, "y2": 445.5, "halfThickness": 1.5 },
+      { "signPart": "lowerWedge", "x1": 551, "y1": 577.5, "x2": 665, "y2": 553.5, "halfThickness": 1.5 },
+      { "signPart": "lowerWedge", "x1": 665, "y1": 553.5, "x2": 669, "y2": 554, "halfThickness": 1.5 },
+      { "signPart": "lowerWedge", "x1": 669, "y1": 554, "x2": 672, "y2": 559.5, "halfThickness": 1.5 },
+      { "signPart": "lowerDisc", "x1": 682, "y1": 577.5, "x2": 685.5, "y2": 569, "halfThickness": 1.5 },
+      { "signPart": "lowerDisc", "x1": 685.5, "y1": 569, "x2": 694, "y2": 565.5, "halfThickness": 1.5 },
+      { "signPart": "lowerDisc", "x1": 694, "y1": 565.5, "x2": 702.5, "y2": 569, "halfThickness": 1.5 },
+      { "signPart": "lowerDisc", "x1": 702.5, "y1": 569, "x2": 706, "y2": 577.5, "halfThickness": 1.5 }
     ],
     "baseline": 624.5
   },

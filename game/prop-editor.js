@@ -912,6 +912,10 @@ export function createPropEditor({
         } else if (draft.deleted) merged.delete(draft.id);
         else merged.set(draft.id, draft);
       }
+      // Older layouts used this solid under the painted boat before the lake was playable.
+      collisionBlocks = collisionBlocks.filter(block => !(block?.id === '6f51987c-2e63-4887-bffb-3b2aa8c7b334'
+        && Math.abs(block.s - 418.22055) < .01 && Math.abs(block.h - .89607) < .01
+        && Math.abs(block.width - 15) < .01 && Math.abs(block.height - .83) < .01));
       collisionTool.setBlocks(collisionBlocks);
       setCollisionBlocks(collisionBlocks);
       const layout = [...merged.values()];

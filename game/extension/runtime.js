@@ -7,12 +7,13 @@ import { createCircus } from './circus/index.js';
 import { createLake } from './lake/lake.js';
 import { startRace } from './race/race.js';
 import { createDistrict } from './district/district.js';
+import { createProximityGlow } from './proximity.js';
 
 const activities = [
   [2, 308, 532, '镜后小门'], [2, 457, 532, '探照灯'], [2, 588, 532, '镜中钥匙'],
   [2, 906, 532, '木偶剧场'], [2, 1198, 532, '卡丁车'], [2, 1689, 532, '烟花台'],
   [2, 1816, 527, '湖畔渡口'], [3, 85, 621.5, '工作装备'], [3, 300, 621.5, '无编号工作室'],
-  [3, 568, 432, '银色公共标志'], [3, 1051, 621.5, '快递员'], [3, 1258, 621.5, '运输桥'],
+  [3, 559, 450, '银色公共标志'], [3, 1051, 621.5, '快递员'], [3, 1258, 621.5, '运输桥'],
   [3, 1604, 621.5, '街边弹球'], [3, 1928, 621.5, '共鸣桶']
 ];
 
@@ -41,19 +42,53 @@ function paintLayer(scene, panel, bounds) {
   geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.setIndex(indices);
-  const mat=new THREE.MeshBasicMaterial({map,transparent:true,side:THREE.DoubleSide,depthWrite:false,toneMapped:false});
+  const mat=new THREE.MeshBasicMaterial({map,transparent:true,side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false,toneMapped:false});
   const mesh=new THREE.Mesh(geo,mat);
   mesh.renderOrder=1.15 + Math.max(-.1,Math.min(.9,z));
   scene.add(mesh);
-  return {canvas,ctx,dirty(){map.needsUpdate=true},visible(value){mesh.visible=value}};
+  // A vertical shift in painted pixels follows the local normal around the ring.
+  // Keep both rows of vertices on the GPU, including on the bobbing ferry.
+  const radialShift={value:0};
+  let movable=false, baseRadius=0;
+  function enableVerticalMotion(){
+    geo.computeBoundingSphere();
+    baseRadius=geo.boundingSphere.radius;
+    mat.onBeforeCompile=shader=>{
+      shader.uniforms.radialShift=radialShift;
+      shader.vertexShader='uniform float radialShift;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n transformed.xy += normalize(position.xy) * radialShift;');
+    };
+    mat.needsUpdate=true;
+    movable=true;
+  }
+  if(bounds.movable)enableVerticalMotion();
+  return {canvas,ctx,dirty(){map.needsUpdate=true},visible(value){mesh.visible=value},
+    moveTo(nextX,nextY=y){
+      mesh.rotation.z=-(nextX-x)*panel.pixelScale/WORLD.ringRadius;
+      const shift=(y-nextY)*panel.pixelScale;
+      if(radialShift.value===shift)return;
+      if(!movable)enableVerticalMotion();
+      radialShift.value=shift;
+      geo.boundingSphere.radius=baseRadius+Math.abs(shift);
+    }};
 }
 
 function createKart(h) {
+  const gate={id:'kart-gate',x:1118,y:326,width:168,height:193,paint(c){
+    // Follow the scalloped marquee and both uprights. Leave the doorway hollow.
+    c.beginPath();c.moveTo(4,191);c.lineTo(4,69);
+    c.bezierCurveTo(14,56,23,44,35,37);
+    c.bezierCurveTo(47,18,61,18,71,15);
+    c.quadraticCurveTo(79,1,84,2);c.quadraticCurveTo(90,5,94,15);
+    c.bezierCurveTo(120,18,146,40,163,69);c.lineTo(163,191);
+    c.lineTo(151,191);c.lineTo(151,92);
+    c.bezierCurveTo(117,56,51,56,17,92);c.lineTo(17,191);c.closePath();c.fill();
+  }};
   let close=null;
   const inReach=()=>{const p=h.player();return p.active && Math.abs(p.x-1197)<72 && Math.abs(p.feet-532)<44;};
   const leave=()=>{close=null;h.modal(false)};
   return {
-    update(){if(!close && inReach())h.prompt('E  进入卡丁车赛道 · Race')},
+    update(){if(!close && inReach())h.highlight(gate);},
     interact(){
       if(close || !inReach())return false;
       h.modal(true);
@@ -68,17 +103,22 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
   const instances=[], dynamic=new Map(), complete=new Map(), holds=new Set();
   let rail=null;
   let editorBlocks=[], modalOwner=null, hint='', timer=0, active=true;
+  let target=null, activityText='';
+  const glow=createProximityGlow(scene);
   let currentIndex=-1, announce='';
   const hud=document.createElement('div');
   hud.className='route-review';
-  hud.innerHTML='<div class="review-hint" hidden></div><div class="review-toast" role="status" hidden><strong></strong><span></span></div>';
+  hud.innerHTML='<div class="review-status" hidden></div><div class="review-toast" role="status" hidden><strong></strong><span></span></div>';
   root.append(hud);
-  const hintNode=hud.querySelector('.review-hint'),toast=hud.querySelector('.review-toast');
+  const scoreNode=hud.querySelector('.review-status'),toast=hud.querySelector('.review-toast');
   const status=toast.querySelector('strong'), translation=toast.querySelector('span');
   const sync=()=>setCustomColliders([...editorBlocks,...dynamic.values()]);
   const focus=()=>canvas.focus({preventScroll:true});
   const layerCache=new Map();
-  const headPoint=new THREE.Vector3();
+  function clearFocus(){
+    target=null;hint='';activityText='';glow.clear();
+    if(!scoreNode.hidden)scoreNode.hidden=true;
+  }
 
   function locate(panel) {
     const s=player.progress*WORLD.totalLength;
@@ -125,6 +165,8 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
       input:()=>({move:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),e:keys.has('KeyE')}),
       layer:bounds=>paintLayer(scene,panel,bounds),
       prompt:message=>{if(locate(panel).active && !modalOwner && !hint)hint=message;},
+      highlight(value){if(!target && !rail && !modalOwner && locate(panel).active)target=value;},
+      status(value){if(!modalOwner && locate(panel).active)activityText=value;},
       say(zh,en=''){status.textContent=zh;translation.textContent=en;announce=zh;timer=3.2;toast.hidden=false;},
       complete(key,info={}){
         if(complete.has(key))return false;
@@ -136,7 +178,7 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
       place:(x,feet)=>place(panel,x,feet),
       movePlayer(dx){const p=locate(panel);place(panel,p.x+dx,p.feet,true);},
       holdMovement(value){if(value)holds.add(id);else holds.delete(id);},
-      modal(value){if(value){modalOwner=id;clearInput();hintNode.hidden=true;toast.hidden=true;}else if(modalOwner===id){modalOwner=null;clearInput();focus();}},
+      modal(value){if(value){modalOwner=id;clearInput();clearFocus();toast.hidden=true;}else if(modalOwner===id){modalOwner=null;clearInput();focus();}},
       block(key,x,y,width,height){
         const record={id:key,s:panel.start+(x+width/2)*panel.pixelScale,h:(panel.baseline-y-height/2)*panel.pixelScale,width:width*panel.pixelScale,height:height*panel.pixelScale};
         const old=dynamic.get(key);
@@ -161,7 +203,7 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
   const params=new URLSearchParams(location.search);
   function jump(index,x,feet) {
     if(modalOwner)return;
-    detach();clearInput();holds.clear();hint='';hintNode.hidden=true;toast.hidden=true;timer=0;
+    detach();clearInput();holds.clear();clearFocus();toast.hidden=true;timer=0;
     install(index);
     place(PANELS[index],x,feet);
     snapCamera();focus();
@@ -188,7 +230,7 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
   }
   const api={
     stepRail,detach,get inverted(){return Boolean(rail);}, get roll(){return (rail?.phase??0)*Math.PI;},
-    get modal(){return modalOwner!==null;},get hold(){return holds.size>0;},get hasPrompt(){return !!hint;},
+    get modal(){return modalOwner!==null;},get hold(){return holds.size>0;},get hasPrompt(){return !!(target||hint||rail);},
     editorBlocks(blocks){editorBlocks=blocks||[];sync();},
     interact(){
       if(!interactive() || modalOwner)return false;
@@ -196,9 +238,9 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
       for(const {instance,index} of instances)if(locate(PANELS[index]).active && instance.interact?.())return true;
       return false;
     },
-    update(dt,allow,playing,camera){
+    update(dt,allow,playing){
       active=allow;
-      hint='';
+      hint='';target=null;activityText='';
       const s=player.progress*WORLD.totalLength;
       for(const idx of [2,3]){
         const panel=PANELS[idx];
@@ -207,19 +249,16 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
       const near=PANELS.find(p=>s>=p.start && s<p.start+p.length)?.index??-1;
       if(playing){for(const {index,instance} of instances){if(near===index||index===currentIndex)instance.update?.(dt);}}
       currentIndex=near;
-      if(rail && allow)hint='A / D 沿天花板行走 · Walk  　E / Space 松开 · Drop';
-      if(select)select.disabled=Boolean(modalOwner)||!allow;
+      const blocked=Boolean(modalOwner)||!allow;
+      if(select && select.disabled!==blocked)select.disabled=blocked;
       if(timer>0){timer-=dt;if(timer<=0)toast.hidden=true;}
-      if(hint && !modalOwner && allow){
-        const head=headPoint.set(player.x+player.nx*2.2,player.y+player.ny*2.2,0).project(camera);
-        if(hintNode.textContent!==hint)hintNode.textContent=hint;hintNode.hidden=false;
-        const half=Math.min(innerWidth*.49,hintNode.offsetWidth/2+7);
-        hintNode.style.left=Math.max(half,Math.min(innerWidth-half,(head.x+1)*innerWidth/2))+'px';
-        hintNode.style.top=Math.max(60,Math.min(innerHeight-80,(1-head.y)*innerHeight/2))+'px';
-      } else hintNode.hidden=true;
+      if(blocked || !playing || rail)clearFocus();
+      else glow.update(PANELS[near],target,dt);
+      if(activityText && scoreNode.textContent!==activityText)scoreNode.textContent=activityText;
+      if(scoreNode.hidden===Boolean(activityText))scoreNode.hidden=!activityText;
     },
-    reset(){detach();for(const {instance} of instances)instance.reset?.();complete.clear();holds.clear();modalOwner=null;timer=0;toast.hidden=true;hintNode.hidden=true;},
-    diagnostics(){return {inverted:!!rail,completed:[...complete.keys()],message:announce,prompt:hint,modal:!!modalOwner,held:holds.size>0};}
+    reset(){detach();for(const {instance} of instances)instance.reset?.();complete.clear();holds.clear();modalOwner=null;timer=0;toast.hidden=true;clearFocus();},
+    diagnostics(){return {inverted:!!rail,completed:[...complete.keys()],message:announce,prompt:hint,highlight:target?.id??null,status:activityText,modal:!!modalOwner,held:holds.size>0};}
   };
   if(params.has('debug')){
     window.realmReview={visit:(stage,x,feet)=>jump(stage-1,x,feet??(stage===3?532:621.5)),state:()=>({...api.diagnostics(),...locate(PANELS[currentIndex]??PANELS[2])})};

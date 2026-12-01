@@ -8,6 +8,9 @@ const edgeBlends=[[1.2,1.2],[1.2,1.65],[4.1,1.2],[3.0,2.45],[4.0,1.2],[0,0]];
 const staggeredPanels=new Set([2,3,4,5]);
 // Keep the illustrated curbs/steps through the first few columns of their destination.
 const panelLead=[0,0,1.65,2.6,.4,0];
+// The skyline of the factory approach starts across the far end of the lake.
+// Keep the transition painting at a readable scale behind the long crossing.
+const lakeApproach=620*PANELS[2].pixelScale;
 // Pixel landmarks measured in the transition plate and its neighboring level.
 // Keep these local registrations through the blend so each prop appears once.
 const registrations=[
@@ -320,11 +323,13 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
       mask:{value:mask??art},
       hasMask:{value:Number(Boolean(mask))},
       sourceBand,
+      lakeMap:{value:new THREE.Vector4(source.width,source.artWidth??source.width,
+        source.artWidth?source.platforms[0].x2:0,source.artWidth?source.platforms[1].x1:0)},
       nightHome:{value:Number(index===0)},
       nightBand:sourceBand,
       fadeIn:{value:edgeBlends[previous.index][1]/length},
       fadeDelay:{value:panelLead[index]/length},
-      fadeOut:{value:edgeBlends[next.index][0]/length},
+      fadeOut:{value:(edgeBlends[next.index][0]+(source.artWidth?lakeApproach:0))/length},
       stagger:{value:Number(staggeredPanels.has(index))},
       floorUV:{value:1-baseline/source.height},
       stationDeparture:{value:Number(index===4)},
@@ -333,10 +338,18 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
       uniform sampler2D art,mask;
       uniform float hasMask,fadeIn,fadeDelay,fadeOut,stagger,floorUV,stationDeparture,garden;
       uniform vec2 sourceBand;
+      uniform vec4 lakeMap;
       ${edgePaint}
       vec4 paint(vec2 uv){
         uv.y=uv.y*sourceBand.x+sourceBand.y;
-        vec4 color=continuedPaint(art,uv,smoothstep(.46,.81,uv.x),garden);
+        vec2 sourceUV=uv;
+        if(lakeMap.x>lakeMap.y){
+          float x=uv.x*lakeMap.x;
+          float extra=lakeMap.x-lakeMap.y;
+          float middle=clamp((x-lakeMap.z)/(lakeMap.w-lakeMap.z),0.,1.);
+          sourceUV.x=(x-middle*extra)/lakeMap.y;
+        }
+        vec4 color=continuedPaint(art,sourceUV,smoothstep(.46,.81,sourceUV.x),garden);
         // Offset the dissolve slightly with height so it doesn't read as a
         // vertical stripe on textured trunks or flat painted masonry.
         float row=clamp(uv.y,0.,1.);
@@ -367,14 +380,16 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
       }`);
   }
   function buildTransition(transition,stripStart,stripEnd,art) {
-    const {index,groundStart,start,end}=transition;
+    const {index,groundStart,end}=transition;
+    const start=transition.start-(index===2?lakeApproach:0);
     const top=s=>transitionTop(transition,s);
     if(!art) return neutralRoad(groundStart,end,top);
     const [entry,exit]=registrations[index];
     const before=PANELS[index],after=PANELS[index+1];
     const {pixelScale}=before;
     const {width,height}=art.image;
-    const {length,exitTop,entryTop}=transition;
+    const {exitTop,entryTop}=transition;
+    const length=end-start;
     const startRow=entry.y+entry.sy*(before.baseline-exitTop/pixelScale-entry.levelY);
     const endRow=exit.y+exit.sy*(after.baseline-entryTop/after.pixelScale-exit.levelY);
     const leftRate=entry.sx/pixelScale,rightRate=exit.sx/after.pixelScale;
@@ -432,7 +447,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,{n
   });
   for(const transition of TRANSITIONS) {
     const {index,image}=transition;
-    const start=image?transition.start-edgeBlends[index][0]*1.28:transition.groundStart;
+    const start=image?transition.start-edgeBlends[index][0]*1.28-(index===2?lakeApproach:0):transition.groundStart;
     const end=image?transition.end+panelLead[index+1]+edgeBlends[index][1]*1.28:transition.end;
     strips.push({start,end,files:image?[image]:[],build:art=>buildTransition(transition,start,end,art)});
   }

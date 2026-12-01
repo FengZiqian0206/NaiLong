@@ -9,10 +9,11 @@ export const LEVEL3_ENTRY_RAMP={length:26,endBefore:.6,rise:.72};
 
 export const PANELS=Array.from({length:SCENE_COUNT},(_,index)=>{
   const source=LEVELS['level'+(index+1)];
+  const pixelScale=SCENE_LENGTH/(source.artWidth??source.width);
   const floors=source.platforms.filter(line=>line.x2-line.x1>source.width*.2);
   const baseline=source.baseline??floors.reduce((sum,line)=>sum+line.y1,0)/floors.length;
   return {index,sceneIndex:index,source,baseline,start:sectorLength*index,
-    length:SCENE_LENGTH,pixelScale:SCENE_LENGTH/source.width,
+    length:source.width*pixelScale,pixelScale,
     image:'level'+(index+1)+'.png'};
 });
 

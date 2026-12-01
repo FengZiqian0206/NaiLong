@@ -1,16 +1,6 @@
 const tau = Math.PI * 2;
 
-export function paintKey(ctx, x, y, alpha, time) {
-  ctx.save();
-  ctx.translate(x, y + Math.sin(time * 2.5) * 1.8);
-  ctx.globalAlpha = alpha;
-  const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 36);
-  glow.addColorStop(0, 'rgba(255,219,136,.54)');
-  glow.addColorStop(.45, 'rgba(253,164,74,.20)');
-  glow.addColorStop(1, 'rgba(221,121,89,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(-36, -36, 72, 72);
-  ctx.rotate(.56);
+function makeKey() {
   const key = new Path2D();
   key.moveTo(-4,-1);
   key.bezierCurveTo(-6,0,-10,0,-12,-3);
@@ -23,6 +13,30 @@ export function paintKey(ctx, x, y, alpha, time) {
   key.lineTo(5,8); key.lineTo(4,10); key.lineTo(2,8);
   key.lineTo(3,6); key.closePath();
   key.moveTo(-5.5,-9); key.ellipse(-10,-9,4.5,3.8,0,0,tau,true);
+  return key;
+}
+const key = makeKey();
+export const keyBob = time => Math.sin(time * 2.5) * 1.8;
+
+export function paintKeyMask(ctx) {
+  ctx.save();
+  ctx.translate(24,24);
+  ctx.rotate(.56);
+  ctx.fill(key,'evenodd');
+  ctx.restore();
+}
+
+export function paintKey(ctx, x, y, alpha, time) {
+  ctx.save();
+  ctx.translate(x, y + keyBob(time));
+  ctx.globalAlpha = alpha;
+  const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 36);
+  glow.addColorStop(0, 'rgba(255,219,136,.54)');
+  glow.addColorStop(.45, 'rgba(253,164,74,.20)');
+  glow.addColorStop(1, 'rgba(221,121,89,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-36, -36, 72, 72);
+  ctx.rotate(.56);
   const metal = ctx.createLinearGradient(-10,-14,9,13);
   metal.addColorStop(0,'#fff4bd'); metal.addColorStop(.22,'#f4bd62');
   metal.addColorStop(.47,'#ae6a35'); metal.addColorStop(.68,'#ffe593');

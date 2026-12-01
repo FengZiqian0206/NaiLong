@@ -1,5 +1,5 @@
 import {createOrgan} from './organ.js';
-import {createStage} from './stage.js';
+import {createStage, curtainTarget} from './stage.js';
 
 const middle = 900;
 const duration = 9.0;
@@ -131,7 +131,10 @@ export function createCircus(h) {
       const distance = Math.max(0, Math.abs(player.x - middle) - 175);
       const fade = Math.max(0, 1 - distance / 400);
       organ.update(player.active ? fade * fade * (3 - 2 * fade) : 0);
-      if (state === 'idle' && canOpen(player)) h.prompt('E  观看木偶戏 / Watch the puppet show');
+      if (state === 'idle' && canOpen(player)) {
+        h.highlight(curtainTarget);
+        h.prompt('E  观看木偶戏 / Watch the puppet show');
+      }
     },
     interact() {
       if (state !== 'idle' || !canOpen(h.player())) return false;
