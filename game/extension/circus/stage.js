@@ -11,8 +11,6 @@ opening.bezierCurveTo(24, 181, 20, 145, 14, 119);
 opening.bezierCurveTo(47, 105, 75, 63, 88, 16);
 opening.closePath();
 
-export const curtainTarget = {id:'park-curtain', ...STAGE, paint(ctx){ctx.fill(opening);}};
-
 // The audience stays in front of the performance, including the central aisle.
 const backWall = new Path2D();
 backWall.moveTo(0, 0); backWall.lineTo(360, 0); backWall.lineTo(360, 141);
@@ -38,6 +36,10 @@ export function createStage(h) {
 
   function paint(index, amount) {
     frame = index; spread = amount;
+    // The P editor supplies the closed curtain sprite. This layer exists only
+    // for the opening/closing animation and the twelve painted performance cels.
+    layer.visible(index >= 0);
+    if (index < 0) return;
     ctx.clearRect(0, 0, 360, 210);
     ctx.save();
     ctx.clip(opening);
@@ -98,7 +100,8 @@ export function createStage(h) {
     layer.dirty();
   }
   paint(-1, 0);
-  return { paint, ready: () => Boolean(atlas.naturalWidth), dispose() {
+  return { paint, setBounds:({x,y,width,height})=>layer.setBounds(x,y,width,height),
+    ready: () => Boolean(atlas.naturalWidth), dispose() {
     atlas.onload = velvet.onload = null;
     layer.visible(false);
   }};

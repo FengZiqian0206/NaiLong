@@ -1,6 +1,6 @@
 import levels from '../../assets/levels.json?v=20261127c' with {type:'json'};
 
-const steel='#284455', edge='#91a39a', red='#fc644b', amber='#ffbe75', ink='#091d2a';
+const steel='#284455', edge='#91a39a', amber='#ffbe75', ink='#091d2a';
 function path(c,points,fill,stroke) {
   c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();
   if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=1.5;c.stroke();}
@@ -107,17 +107,6 @@ export function signBoard(c,img) {
   metalDisc(c,signProfiles.lowerDisc,img);
   c.restore();
 }
-export function courier(c,x,y,done,showGlint=true) {
-  c.save();c.translate(x,y);
-  // Courier with a dispatch satchel and a tilted orange cap.
-  path(c,[[-10,-27],[-14,-5],[-8,-2],[0,-18],[4,-3],[10,-2],[9,-27]],'#192e3c',ink);
-  path(c,[[-10,-46],[-2,-48],[6,-44],[11,-28],[6,-22],[-9,-25],[-14,-30]],gradient(c,-12,-48,20,25,[[0,'#c2694e'],[1,'#6e4546']]),ink);
-  line(c,-8,-43,7,-27,'#d39d71',3);path(c,[[2,-35],[14,-32],[13,-21],[1,-22]],'#815541',ink);
-  circle(c,0,-53,6,'#c39175');path(c,[[-7,-54],[-5,-60],[4,-61],[7,-56],[12,-55],[10,-53]],'#a7473d',ink);
-  line(c,-10,-4,-14,-3,edge,3);line(c,5,-4,12,-3,edge,3);
-  if(showGlint)glint(c,14,-66,done);
-  c.restore();
-}
 export const parcelColors=['#f2bb72','#83c6c2','#ef8d78'];
 export function parcel(c,x,y,index) {
   const tint=parcelColors[index],w=24,h=19; x-=w/2;y-=h;
@@ -126,12 +115,12 @@ export function parcel(c,x,y,index) {
   line(c,x+9,y+2,x+9,y+17,tint,2);box(c,x+13,y+7,9,8,'#25373a');
   for(let i=0;i<=index;i++)line(c,x+15+i*2,y+8,x+15+i*2,y+13,tint);
 }
-export function rack(c,x,y,index,done) {
-  const tint=parcelColors[index];
-  line(c,x-18,y-31,x-18,y-1,steel,3);line(c,x+18,y-31,x+18,y-1,steel,3);line(c,x-18,y-30,x+18,y-30,'#697b7b',3);
-  line(c,x-18,y-1,x+18,y-1,tint,2);box(c,x-7,y-35,14,9,ink);
-  for(let i=0;i<=index;i++)line(c,x-3+i*3,y-34,x-3+i*3,y-28,tint,1.5);
-  if(done)dot(c,x+13,y-33,true);
+export function bayLabel(c,index,done) {
+  // The dispatch number is mounted on the wall; the road below stays clear.
+  plate(c,1,2,24,12,'');
+  for(let i=0;i<=index;i++)line(c,10+(i-index/2)*3,5,10+(i-index/2)*3,11,parcelColors[index],1.8);
+  dot(c,20,8,done);
+  path(c,[[10,14],[16,14],[13,17]],parcelColors[index]);
 }
 export function switchBox(c,x,y,current,target) {
   const locked=current===target;
@@ -222,11 +211,6 @@ export function drum(c,x,y,active) {
   for(let i=-12;i<=12;i+=8){line(c,x+i,y-20,x+i+3,y-5,'#d39b77',1);}
   c.fillStyle=active?'#ffd38a':'#d3ae8d';c.beginPath();c.ellipse(x,y-23,17,5,0,0,Math.PI*2);c.fill();c.strokeStyle='#624656';c.stroke();
   line(c,x-14,y-4,x+14,y-4,'#a36457',2);line(c,x-12,y-3,x-15,y+1,steel,2);line(c,x+12,y-3,x+15,y+1,steel,2);
-}
-export function flag(c,x,y,best) {
-  line(c,x,y,x,y-42,'#7f9090',3);box(c,x-8,y-2,17,3,ink);box(c,x+1,y-42,24,15,red);
-  for(let i=0;i<4;i++)for(let j=0;j<3;j++)if((i+j)%2===0)box(c,x+1+i*6,y-42+j*5,6,5,'#e7d5b4');
-  if(best)plate(c,x+4,y-23,27,12,best);
 }
 export function note(c,x,y,phase,hit) {
   const a=hit?'#abe3ba':'#ffce8e',yy=y-42-Math.sin(phase*Math.PI*2)*3;
