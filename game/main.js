@@ -3,10 +3,10 @@ import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.j
 import * as THREE from '../vendor/three.module.min.js';
 import { createPainterlyPass } from './painterly-pass.js?v=20261202-surface-flow';
 import { createSpaceWarp } from './space-warp.js?v=20261202-surface-flow';
-import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress } from './physics.js?v=20261127e';
+import { WORLD, PHYSICS, createPlayer, resetPlayer, respawnPlayer, goalLapProgress, nearestSurface } from './physics.js?v=20261127e';
 import { createCameraPose, updateCameraPose, frameRouteEnds, frameWholeRing } from './camera.js?v=20261201-overview';
 import { setupFullscreen } from './fullscreen.js?v=20261130-rooms';
-import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, sceneAt, panelAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
+import { PANELS, SPAWN, GOAL, SCENE_LENGTH, TRANSITIONS, CUSTOM_COLLIDERS, sceneAt, panelAt, transitionAt, floorPoint, worldAt, setCustomColliders } from './scenes.js?v=20261127e';
 import { addArtwork } from './artwork.js?v=20261201-erosion';
 import { createPigmentFlow, createRingWash } from './ring-wash.js?v=20261201-erosion';
 import { createFinishThreads } from './finish-threads.js?v=20261201-convergence';
@@ -39,7 +39,7 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 } catch {
-  $('loading').textContent = 'WebGL could not start. Enable hardware acceleration and reload.';
+  $('loading-status').textContent = '无法启动 WebGL，请启用硬件加速后刷新。 / Enable hardware acceleration and reload.';
   throw new Error('WebGL is unavailable');
 }
 renderer.info.autoReset = false;
@@ -82,6 +82,23 @@ if (debug) {
 // Start the review camera in the requested room before artwork preloading.
 const reviewStart=Number(parameters.get('review'));
 const previewRoom = reviewStart === 3 || reviewStart === 4;
+const showEntry = !previewRoom && (!debug || parameters.has('intro'));
+let entryState = showEntry ? 'loading' : 'playing';
+const instructions = document.querySelector('footer');
+if (showEntry) {
+  canvas.tabIndex = -1;
+  instructions.inert = true;
+}
+
+function placeAtBedside() {
+  const s = 377 * PANELS[0].pixelScale;
+  // Stand on the editable ledge when installed, or on the floor beneath it.
+  const ledge = CUSTOM_COLLIDERS.find(block =>
+    Math.abs(block.s - s) <= block.width / 2 && Math.abs(block.h - 2.57) < .5);
+  const point = ledge ? worldAt(s, ledge.maximumRadius - WORLD.ringRadius + WORLD.radius) : floorPoint(s);
+  Object.assign(player, point, { tx: -point.ny, ty: point.nx,
+    groundId: nearestSurface(point.x, point.y).platformId, lapProgress: point.progress - SPAWN.progress });
+}
 if (previewRoom) {
   const panel=PANELS[reviewStart===4?3:2], x=reviewStart===4?104:201;
   const s=panel.start+x*panel.pixelScale;
@@ -148,7 +165,7 @@ try {
     }),
   ]);
 }
-catch(error) { $('loading').textContent = 'Scene artwork could not load. Please refresh to retry.'; throw error; }
+catch(error) { $('loading-status').textContent = '场景加载失败，请刷新重试。 / Scene artwork could not load. Please reload.'; throw error; }
 const hero = character.object;
 const feedback = createFeedback(scene, WORLD.radius);
 const playerTrail = createPlayerTrail(scene, WORLD.radius, particlePulse.uniforms);
@@ -332,6 +349,7 @@ function disembark(position) {
 
 function restart() {
   review.reset(); resetPlayer(player); clearInput();
+  if (showEntry) placeAtBedside();
   actions.reset();
   playerTrail.reset();
   particlePulse.reset();
@@ -358,7 +376,7 @@ window.addEventListener('keydown', (event) => {
 }, { capture: true });
 canvas.addEventListener('pointerdown', () => { void feedback.unlock(); });
 window.addEventListener('keydown', (event) => {
-  if (interactionModalOpen() || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (entryState !== 'playing' || interactionModalOpen() || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.code === 'KeyP' && !event.repeat && !isTyping(event)) {
     event.preventDefault();
     if (schoolRace.active) return;
@@ -444,11 +462,43 @@ function resize() {
 window.addEventListener('resize', resize);
 document.addEventListener('fullscreenchange', () => {
   resize();
-  if (!editor.active && !interactionModalOpen()) focusGame();
+  if (entryState === 'playing' && !editor.active && !interactionModalOpen()) focusGame();
 });
 resize();
-$('loading').hidden = true;
-setupFullscreen($('game'), $('fullscreen'), () => !editor.active && !interactionModalOpen(), previewRoom);
+setupFullscreen($('game'), $('fullscreen'),
+  () => entryState === 'playing' && !editor.active && !interactionModalOpen(), previewRoom);
+
+const entry = $('loading');
+if (showEntry) {
+  overviewBlend = 1;
+  requestOverview(true);
+  overviewLoad = updateArtwork(cameraPose.progress, cameraPose,
+    localViewHeight * window.innerWidth / window.innerHeight, localViewHeight, true, 1);
+  const [ringReady] = await Promise.all([overviewLoad, editor.ready]);
+  if (!ringReady) {
+    $('loading-status').textContent = '圆环加载失败，请刷新重试。 / The ring could not load. Please reload.';
+    throw new Error('Ring artwork unavailable');
+  }
+  overviewReady = true;
+  placeAtBedside();
+  Object.assign(cameraPose, createCameraPose(player, localViewHeight));
+  requestAnimationFrame(() => {
+    $('loading-status').hidden = true;
+    $('enter-ring').hidden = false;
+    $('game').classList.add('ring-entry-ready');
+    entryState = 'ready';
+  });
+  entry.addEventListener('click', () => {
+    if (entryState !== 'ready') return;
+    entryState = 'approach';
+    $('game').classList.remove('ring-entry-ready');
+    entry.hidden = true;
+    void feedback.unlock();
+    canvas.tabIndex = 0;
+    focusGame();
+    requestOverview(false, 2.8);
+  });
+} else entry.hidden = true;
 
 function frame(now) {
   const delta = Math.min((now - last) / 1000, .05); last = now;
@@ -527,6 +577,10 @@ function frame(now) {
   overviewBlend = overviewRequested
     ? Math.min(overviewLimit, overviewBlend + delta / overviewDuration)
     : Math.max(0, overviewBlend - delta / overviewDuration);
+  if (entryState === 'approach' && overviewBlend === 0) {
+    entryState = 'playing';
+    instructions.inert = false;
+  }
   const framed = frameWholeRing(localFrame, localWidth, localViewHeight, overviewBlend, overviewAngle);
   const { viewWidth, viewHeight } = framed;
   // Reveal the strokes as the automatic pullback opens up the ring.
@@ -590,8 +644,11 @@ function frame(now) {
     bookStatus.textContent = bookMessage;
     bookStatus.hidden = !bookMessage;
   }
-  review.update(delta,!editor.active && !finished && !popup.active && !familyPhoto.active && !schoolDialogue.active && !communityMusic.active && !schoolRace.active,!paused && !document.hidden,camera);
-  const canInteract = !review.hasPrompt && propsReady && !finished && !interactionModalOpen() && !schoolRace.active;
+  review.update(delta, entryState === 'playing' && !editor.active && !finished &&
+    !popup.active && !familyPhoto.active && !schoolDialogue.active && !communityMusic.active &&
+    !schoolRace.active, !paused && !document.hidden, camera);
+  const canInteract = entryState === 'playing' && !review.hasPrompt && propsReady && !finished &&
+    !interactionModalOpen() && !schoolRace.active;
   const studentPrompt = canInteract && !riding && !editor.active && canTalkToStudent() ? escort.prompt : null;
   const racePrompt = canInteract && !riding && !editor.active ? schoolRacePrompt() : null;
   const boardPrompt = canInteract && !riding && !editor.active && !racePrompt ? badgeBoardPrompt() : null;
@@ -647,7 +704,7 @@ function frame(now) {
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, points: renderer.info.render.points,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
     elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: painterly.paintEnabled,
-    overview: overviewRequested, overviewBlend, finishGrowth, weather, fallingSand,
+    overview: overviewRequested, overviewBlend, finishGrowth, weather, fallingSand, entryState,
     falling: player.falling, fallLocked: cameraPose.fallLocked, cameraLift: cameraPose.lift,
     respawns: player.respawnId, respawnScene: player.respawnScene + 1,
     fullscreen: Boolean(document.fullscreenElement),
