@@ -533,7 +533,7 @@ export async function addArtwork(scene,initialView,initialWidth,initialHeight,
     },transitionPaint,-2);
   }
 
-  const cleanedPanels=['home/level1-pickups-clean.png','school/level2-badges-clean.png'];
+  const cleanedPanels=['home/level1-pickups-clean.png','school/level2-badges-clean.png',null,'level4.png?v=street-court'];
   const strips=PANELS.map(panel=>{
     const files=panel.image?[cleanedPanels[panel.index]??panel.image]:[];
     if(files.length && panel.index<2) files.push('level'+(panel.index+1)+'_mask.jpg');

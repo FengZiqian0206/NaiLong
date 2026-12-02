@@ -7,7 +7,7 @@ const chunkDirectory = 'shared-prop-images';
 const localManifest = new URL('./assets/shared-props.json', import.meta.url);
 const publicManifest = `https://raw.githubusercontent.com/FengZiqian0206/NaiLong/refs/heads/main/${manifestPath}`;
 const photoTypes = ['image/png', 'image/jpeg', 'image/webp'];
-const modes = ['bounce', 'disappear', 'image'];
+const modes = ['bounce', 'disappear', 'image', 'scene'];
 export const MAX_SHARED_IMAGE_BYTES = 100 * 1024 * 1024;
 const maxLayoutImageBytes = 2 * MAX_SHARED_IMAGE_BYTES;
 const chunkBytes = 8 * 1024 * 1024;
@@ -63,7 +63,7 @@ function layoutRecords(props) {
   return props.map(prop => {
     const { id, name, nameZh, asset, s, h, width, height, interactive, behavior, popupName, requires, fallZone, motion } = prop ?? {};
     if (typeof id !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(id) || ids.has(id) ||
-      ![s, h, width].every(Number.isFinite) || width < .35 || width > 18 ||
+      ![s, h, width].every(Number.isFinite) || width < .35 || width > (asset === id ? 48 : 18) ||
       (height !== undefined && (!Number.isFinite(height) || height <= 0))) {
       throw new Error('An object in the shared layout has an invalid placement.');
     }

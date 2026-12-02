@@ -75,7 +75,7 @@ export function createPropHud(root) {
         prompt.classList.toggle('prop-prompt-ride', Boolean(rideMode));
         if (rideMode) {
           const orbit = rideMode === 'orbit';
-          const controls = orbit ? [['A', 'Turn left'], ['D', 'Turn right'], ['E', 'Exit']]
+          const controls = rideMode === 'ad' ? [['A', ''], ['D', '']] : orbit ? [['A', 'Turn left'], ['D', 'Turn right'], ['E', 'Exit']]
             : [['A', 'Back'], ['D', 'Forward'], ['E', 'Exit']];
           prompt.replaceChildren(...controls.map(([key, label]) => {
             const control = doc.createElement('span');
@@ -87,7 +87,7 @@ export function createPropHud(root) {
           prompt.setAttribute('aria-label', orbit ? 'A rotates counterclockwise. D rotates clockwise. E exits.'
             : 'A moves back. D moves forward. E exits.');
         } else {
-          prompt.textContent = blocked ? '×' : 'E';
+          prompt.textContent = blocked ? 'X' : 'E';
           prompt.setAttribute('aria-label', blocked ? 'Required item missing' : 'Press E to interact');
         }
       }
