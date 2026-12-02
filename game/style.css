@@ -44,3 +44,16 @@ footer{position:absolute;bottom:28px;left:38px;right:38px;font-size:11px;pointer
     bottom: max(104px, calc(env(safe-area-inset-bottom) + 90px));
   }
 }
+.ending-retry {
+  position: absolute;
+  z-index: 10;
+  bottom: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: .8rem 1.4rem;
+  border: 1px solid #b88242;
+  border-radius: 2rem;
+  background: #fff4df;
+  color: #45304e;
+  cursor: pointer;
+}

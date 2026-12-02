@@ -144,7 +144,7 @@ test('scene props support disappearing, picture reveals and legacy bounce', asyn
   props.interact(view(34));
   view(14);
   assert.equal(props.prompt.blocked, false);
-  assert.deepEqual(props.interact(picturePlayer), { type: 'image', image: blob });
+  assert.deepEqual(props.interact(picturePlayer), { type: 'image', id: 'picture', image: blob });
   assert.equal(props.pick({ s: 14, h: 1 }).popupName, 'Keepsake.png');
   props.edit('picture', { interactive: false });
   view(14);
@@ -248,7 +248,8 @@ test('Home uses proximity-scoped night and replaces completed props at their ori
     return texture;
   });
   const scene = new THREE.Scene();
-  const props = await createProps(scene);
+  const awards = [];
+  const props = await createProps(scene, { onMilestone: id => awards.push(id) });
   const door = 'storage-door';
   const photo = 'daf33741-9ff7-4332-ae74-e45156307a28';
   const dog = '41f0f81c-7a1c-4026-bb70-ada5c4132d3b';
@@ -296,7 +297,8 @@ test('Home uses proximity-scoped night and replaces completed props at their ori
   assert.equal(props.activeId, photo);
   assert.deepEqual(use(photo), { type: 'family-photo' }, 'the completed family photo can be viewed again');
   assert.equal(use(bell).type, 'pickup');
-  assert.deepEqual(use(dog), { type: 'image', image: blob });
+  assert.deepEqual(use(dog), { type: 'image', id: dog, image: blob });
+  assert.deepEqual(awards, ['door1', 'photo', 'bell']);
   visit(56);
   assert.equal(art(dog), 'dog-with-bell.webp');
   props.resetHazards();

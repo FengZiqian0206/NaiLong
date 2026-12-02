@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7ebdd">
+  <title>结算预览 · The Unnamed Realm</title>
+  <style>body { margin: 0; background: #f7ebdd; }</style>
+</head>
+<body>
+  <main id="game"></main>
+  <script type="module">
+    import { showEndingResults } from './ending-ui.js';
+    showEndingResults({
+      scores: {
+        exploration: 20, narrative: 10, challenge: 5, collection: 15,
+        brotherhood: 20, competition: 20 / 3, sensation: 15, leisure: 10,
+      },
+      winners: ['exploration', 'brotherhood'],
+    });
+  </script>
+</body>
+</html>

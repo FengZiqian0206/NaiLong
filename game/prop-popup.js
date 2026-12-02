@@ -99,6 +99,7 @@ export function createPropPopup(root, { clearInput }) {
         entry.animations.push(image.animate([{ transform: 'scale(.64)' }, { transform: 'scale(1)' }], timing));
       }
       dialog.focus({ preventScroll: true });
+      return true;
     },
     dismiss,
   };
