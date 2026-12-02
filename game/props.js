@@ -6,19 +6,25 @@ import { createFallingProp, stepFallingProp } from './prop-gravity.js?v=20261130
 import { createPropMotion, normalizeMotion } from './prop-motion.js?v=20261127e';
 import { schoolBadgeFor } from './school-badges.js?v=20261130-badges';
 
+import { offsetScenePose, sceneBounds, sceneReach, trackDirection } from './extension/scene-props.js';
+
 const { ringRadius, totalLength } = WORLD;
 const reach = 3.25;
 const nightExitDistance = reach + 1.15;
 const bounceDuration = .43;
 const fadeDuration = .26;
 const padding = .36;
-const behaviors = new Set(['bounce', 'disappear', 'image']);
+const behaviors = new Set(['bounce', 'disappear', 'image', 'scene']);
+const firstInputHints = new Set(['park-mirror', 'park-skiff']);
 const wrap = s => s >= 0 && s < totalLength ? s : THREE.MathUtils.euclideanModulo(s, totalLength);
 const routeDelta = (a, b) => {
   const delta = a - b;
   return delta - totalLength * Math.round(delta / totalLength);
 };
-const runtimePose = prop => prop.travel?.pose ?? (prop.fall ? { s: prop.s, h: prop.fall.height } : prop);
+const defaultSceneState = Object.freeze({});
+const sceneState = prop => prop.sceneHooks?.state?.() ?? defaultSceneState;
+const runtimePose = (prop, state = sceneState(prop)) => offsetScenePose(
+  prop.travel?.pose ?? (prop.fall ? { s: prop.s, h: prop.fall.height } : prop), prop.sceneAsset, state);
 const homeNames = {
   backpack: ['Backpack', '背包'], 'family-photo': ['Family photo', '全家福'], key: ['Key', '钥匙'],
   'storage-door': ['Storage door', '柜门'], dog: ['Dog', '小狗'], bell: ['Bell', '铃铛'],
@@ -109,8 +115,11 @@ function nearbyProp(props, point) {
   for (const prop of props) {
     if (prop.scripted || (prop.completed && !prop.homeInteraction?.viewer) ||
         !prop.interactive || prop.fadeTime !== null || prop.fall?.gone) continue;
-    const pose = runtimePose(prop);
-    const distance = propDistance(point, prop, pose);
+    const state = sceneState(prop);
+    if (state.visible === false || state.enabled === false) continue;
+    if (state.control && prop.behavior === 'scene') return prop;
+    const pose = runtimePose(prop, state);
+    const distance = sceneReach(prop, pose, point) ?? propDistance(point, prop, pose);
     if (distance > reach) continue;
     const centerDistance = Math.hypot(routeDelta(point.s, pose.s), point.h - pose.h);
     const score = distance + .02 * centerDistance;
@@ -212,11 +221,14 @@ async function uploadTexture(blob) {
   return texture;
 }
 
-export async function createProps(scene, { isScripted = () => false, night = { value: 0 } } = {}) {
+export async function createProps(scene, { isScripted = () => false, night = { value: 0 }, sceneAssets = new Map() } = {}) {
   const props = new Map();
   const sandEmitters = [];
   let sandTintCanvas;
   const collected = new Set();
+  const sceneHooks = new Map();
+  const sceneTextures = new Map();
+  let riderOffset = null, awaitingRideInput = false;
   const homeAssets = new Map();
   const geometry = new THREE.PlaneGeometry(1, 1, 16, 1);
   const warm = new THREE.Color(outlineColor);
@@ -224,7 +236,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
   let active = null, selected = null, riding = null, nightDoor = null, zoneLine;
 
   const uncollected = id => !collected.has(id);
-  const blocked = prop => prop.requires.some(uncollected) || Boolean(prop.homeInteraction?.requires.some(uncollected));
+  const blocked = prop => Boolean(sceneState(prop).blocked) || prop.requires.some(uncollected) || Boolean(prop.homeInteraction?.requires.some(uncollected));
 
   function placement(prop) {
     const { id, name, nameZh, asset, blob, s, h, width, height, interactive, behavior,
@@ -246,8 +258,8 @@ export async function createProps(scene, { isScripted = () => false, night = { v
     if (Number.isFinite(h)) prop.h = Math.max(-ringRadius + 1, h);
     const ds = routeDelta(prop.s, previousS), dh = prop.h - previousH;
     const moved = Math.abs(ds) > 1e-9 || dh !== 0;
-    if (Number.isFinite(width) && width >= .35 && width <= 18) prop.width = width;
-    if (Number.isFinite(height) && height >= .35 && height <= 18) prop.height = height;
+    if (Number.isFinite(width) && width >= .35 && width <= (prop.sceneAsset ? 48 : 18)) prop.width = width;
+    if (Number.isFinite(height) && height >= .35 && height <= (prop.sceneAsset ? 48 : 18)) prop.height = height;
     if (typeof interactive === 'boolean' && prop.interactive !== interactive) {
       prop.interactive = interactive;
       prop.fadeTime = null;
@@ -269,7 +281,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
     }
     if (motion !== undefined || moved || typeof interactive === 'boolean') {
       prop.travel = createPropMotion(prop);
-      if (riding === prop) riding = null;
+      if (riding === prop) stopRide();
     }
     if (rebuildFall || motion !== undefined) prop.fall = prop.travel ? null : createFallingProp(prop);
     const uniforms = prop.mesh.material.uniforms;
@@ -287,14 +299,18 @@ export async function createProps(scene, { isScripted = () => false, night = { v
         highlight: { value: 0 }, dissolve: { value: 0 }, outlineColor: { value: warm } }, vertexShader, fragmentShader });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
-    mesh.renderOrder = definition.asset ? .5 : .6;
-    const prop = { ...definition, schoolBadge: schoolBadgeFor(definition),
+    const sceneAsset = sceneAssets.get(definition.asset);
+    mesh.renderOrder = sceneAsset ? 1.25 : definition.asset ? .5 : .6;
+    const prop = { ...definition, sceneAsset, sceneHooks: sceneHooks.get(definition.id), schoolBadge: schoolBadgeFor(definition),
       scripted: isScripted(definition), interactive: definition.interactive !== false,
       behavior: behaviors.has(definition.behavior) ? definition.behavior : 'bounce', requires: [], fallZone: null,
       homeInteraction: homeInteractions.get(definition.id), texture, replacement, completed: false,
       mesh, elapsed: bounceDuration, fadeTime: null };
     if (!prop.scripted) {
       prop.sand = { id: prop.id };
+      if (sceneAsset?.sandFeet) {
+        prop.sandFeet = sceneAsset.sandFeet.map(([x,y,width],i)=>({ x,y,width,source:{id:prop.id+'-foot-'+i} }));
+      }
       try {
         if (!sandTintCanvas) {
           sandTintCanvas = document.createElement('canvas');
@@ -330,8 +346,40 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       height: height * home.pixelScale, behavior: id === 'key' ? 'disappear' : 'bounce' }, texture);
   }));
 
+  // Only load artwork when its room is visible. A source is shared by all frames and variants.
+  const blank = new THREE.Texture();
+  function sceneTexture(asset, variant) {
+    const source = asset.variants?.[variant] ?? asset.image ?? asset.paint;
+    if (!source) return blank;
+    if (sceneTextures.has(source)) return sceneTextures.get(source);
+    let texture;
+    if (typeof source === 'function') {
+      const image = document.createElement('canvas');
+      image.width = Math.ceil(asset.width); image.height = Math.ceil(asset.height);
+      source(image.getContext('2d'), image.width, image.height);
+      texture = new THREE.CanvasTexture(image);
+    } else texture = loader.load(source);
+    texture.premultiplyAlpha = true;
+    texture.minFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    sceneTextures.set(source, texture);
+    return texture;
+  }
+  for (const asset of sceneAssets.values()) defaults.push(mount(asset.definition, blank));
+
+  function stopRide() {
+    const prop = riding;
+    riding = null;
+    riderOffset = null;
+    awaitingRideInput = false;
+    prop?.sceneHooks?.ride?.(false);
+  }
   function ridingPose() {
     const { s, h, x, y } = riding.travel.pose;
+    if (riderOffset) {
+      const pose = worldAt(s + riderOffset.s, h + riderOffset.h);
+      return { id: riding.id, s: pose.s, h: h + riderOffset.h, x: pose.x, y: pose.y, nativeRide: true };
+    }
     return { id: riding.id, s, h, x, y };
   }
 
@@ -342,6 +390,26 @@ export async function createProps(scene, { isScripted = () => false, night = { v
 
   return {
     defaults,
+    scenePresets: [...sceneAssets.values()].map(asset => ({ ...asset.definition, group: asset.panel.index === 2 ? '03 · Playground' : '04 · Work district' })),
+    bind(id, hooks) {
+      sceneHooks.set(id, hooks);
+      const prop = props.get(id);
+      if (prop) prop.sceneHooks = hooks;
+    },
+    object(id) {
+      const prop = props.get(id);
+      if (!prop?.sceneAsset) return null;
+      const state = sceneState(prop);
+      return sceneBounds(prop, runtimePose(prop, state), state);
+    },
+    moveTrack(id, direction, dt) {
+      const prop = props.get(id);
+      if (!prop?.travel || prop === riding || !Number.isFinite(dt) || dt <= 0) return false;
+      return prop.travel.advance(trackDirection(prop, Math.sign(direction)), dt);
+    },
+    get nativeRide() { return Boolean(riding?.sceneAsset); },
+    get awaitingRideInput() { return awaitingRideInput; },
+    acknowledgeRideInput() { awaitingRideInput = false; },
     sandEmitters,
     get activeId() { return active?.id ?? null; },
     get ridingId() { return riding?.id ?? null; },
@@ -366,14 +434,17 @@ export async function createProps(scene, { isScripted = () => false, night = { v
     get prompt() {
       const target = riding ?? active;
       if (!target) return;
+      if (riding && firstInputHints.has(riding.id) && !awaitingRideInput) return;
       const pose = runtimePose(target);
       const turn = pose.turn ? (target.s - pose.s) / ringRadius + pose.turn : 0;
       const extent = Math.abs(Math.cos(turn)) * target.height / 2 + Math.abs(Math.sin(turn)) * target.width / 2;
+      const controlling = target.sceneAsset && (riding || (target.behavior === 'scene' && sceneState(target).control));
       return { s: pose.s, h: pose.h + extent + .26, blocked: !riding && blocked(target), riding: Boolean(riding),
-        rideMode: riding?.travel.mode };
+        rideMode: controlling ? 'ad' : riding?.travel.mode };
     },
     reset(player) {
-      active = riding = null;
+      stopRide();
+      active = null;
       collected.clear();
       for (const prop of props.values()) {
         prop.fadeTime = null;
@@ -387,8 +458,9 @@ export async function createProps(scene, { isScripted = () => false, night = { v
     stepHazards(before, player, dt) {
       let hit = false;
       for (const prop of props.values()) {
-        if (!prop.scripted && !prop.completed && prop.interactive && prop.fadeTime === null &&
-            stepFallingProp(prop.fall, before, player, dt)) hit = true;
+        if (!prop.fall || prop.scripted || prop.completed || !prop.interactive || prop.fadeTime !== null) continue;
+        const state = sceneState(prop);
+        if (state.visible !== false && state.enabled !== false && stepFallingProp(prop.fall, before, player, dt)) hit = true;
       }
       return hit;
     },
@@ -411,18 +483,33 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       }
       if (target.travel) {
         riding = target;
+        awaitingRideInput = firstInputHints.has(target.id);
+        if (target.sceneAsset) {
+          target.sceneHooks?.ride?.(true);
+          const point = propPoint(player.x, player.y), pose = target.travel.pose;
+          riderOffset = { s: routeDelta(point.s, pose.s), h: point.h - pose.h };
+          target.elapsed = 0;
+        }
         active = null;
         return { type: 'ride', ...ridingPose() };
       }
       if (!target.motion && target.behavior === 'disappear') {
         target.fadeTime = 0;
         collected.add(target.id);
+        if (target.sceneAsset?.definition.behavior === 'disappear') target.sceneHooks?.interact?.();
         const { id, name, blob, asset, schoolBadge } = target;
         if (schoolBadge) return { type: 'pickup', id, name, blob, schoolBadge };
-        return { type: 'pickup', id, name, blob, url: homeAssets.get(asset)?.url };
+        const image = target.sceneAsset && sceneTexture(target.sceneAsset).image;
+        const url = target.sceneAsset?.image ?? image?.toDataURL?.() ?? homeAssets.get(asset)?.url;
+        return { type: 'pickup', id, name, blob, url };
       }
       if (!target.motion && target.behavior === 'image' && target.popupImage instanceof Blob) {
         return { type: 'image', image: target.popupImage };
+      }
+      if (!target.motion && target.behavior === 'scene') {
+        target.elapsed = 0;
+        target.sceneHooks?.interact?.();
+        return { type: 'scene', id: target.id };
       }
       if ((target.motion || target.behavior === 'bounce') && target.elapsed >= bounceDuration) target.elapsed = 0;
       return null;
@@ -436,15 +523,16 @@ export async function createProps(scene, { isScripted = () => false, night = { v
     },
     stepRide(move, dt) {
       if (!riding) return null;
-      const finished = Number.isFinite(dt) && dt > 0 && riding.travel.advance(Math.sign(move || 0), dt);
+      const reachedEnd = Number.isFinite(dt) && dt > 0 && riding.travel.advance(trackDirection(riding, Math.sign(move || 0)), dt);
+      const finished = reachedEnd && !riding.sceneAsset;
       const pose = ridingPose();
-      if (finished) riding = null;
+      if (finished) stopRide();
       return { ...pose, finished };
     },
     exitRide() {
       if (!riding) return null;
       const pose = ridingPose();
-      riding = null;
+      stopRide();
       return pose;
     },
     update(dt, player, cameraProgress, viewWidth, viewHeight, editing, interactionEnabled = true) {
@@ -459,15 +547,20 @@ export async function createProps(scene, { isScripted = () => false, night = { v
         if (prop.fadeTime !== null) prop.fadeTime = Math.min(fadeDuration, prop.fadeTime + dt);
         const fading = !editing && prop.fadeTime !== null;
         const fade = fading ? THREE.MathUtils.smoothstep(prop.fadeTime, 0, fadeDuration) : 0;
-        const pose = editing ? prop : runtimePose(prop);
-        prop.mesh.visible = (editing || (!prop.scripted && !prop.fall?.gone)) && fade < 1 &&
+        const state = !editing && prop.sceneAsset ? sceneState(prop) : defaultSceneState;
+        const pose = editing ? prop : runtimePose(prop, state);
+        prop.mesh.visible = (editing || (!prop.scripted && !prop.fall?.gone && (fading || state.visible !== false))) && fade < 1 &&
           Math.abs(routeDelta(pose.s, cameraS)) < Math.max(viewWidth, viewHeight) * .75 + 10 + prop.width;
         const uniforms = prop.mesh.material.uniforms;
-        uniforms.art.value = !editing && prop.completed ? prop.replacement : prop.texture;
-        uniforms.bounds.value.x = pose.s;
+        uniforms.art.value = prop.sceneAsset && prop.mesh.visible ? sceneTexture(prop.sceneAsset, state.variant)
+          : !editing && prop.completed ? prop.replacement : prop.texture;
+        // The handle trembles on engagement. The track, passenger and deck stay aligned.
+        const shaking = !editing && prop.sceneAsset && prop.travel && prop.elapsed < .28;
+        const shake = shaking ? 2 * prop.sceneAsset.panel.pixelScale * Math.sin(72 * prop.elapsed) * (1 - prop.elapsed / .28) : 0;
+        uniforms.bounds.value.x = pose.s + shake;
         uniforms.bounds.value.y = pose.h;
         uniforms.orbitTurn.value = pose.turn ?? 0;
-        uniforms.pulse.value = pulseScale(prop.elapsed);
+        uniforms.pulse.value = prop.sceneAsset && prop.travel ? 1 : pulseScale(prop.elapsed);
         uniforms.dissolve.value = fade;
         uniforms.highlight.value = THREE.MathUtils.damp(uniforms.highlight.value,
           prop === active || (editing && selected === prop.id) ? 1 : 0, outlineDamping, dt);
@@ -476,15 +569,30 @@ export async function createProps(scene, { isScripted = () => false, night = { v
             (editing || !prop.completed || prop.homeInteraction?.viewer)) {
           placeSandEmitter(prop, pose, uniforms.pulse.value);
           prop.sand.color = !editing && prop.completed ? prop.replacementSandTint : prop.originalSandTint;
-          sandEmitters.push(prop.sand);
+          if (prop.sandFeet) {
+            for (const foot of prop.sandFeet) {
+              const scale = prop.sceneAsset.panel.pixelScale;
+              const point = worldAt(pose.s + (foot.x / prop.sceneAsset.width - .5) * prop.width,
+                pose.h - (foot.y / prop.sceneAsset.height - .5) * prop.height);
+              Object.assign(foot.source, point, { width: foot.width * scale * prop.width / prop.sceneAsset.definition.width,
+                color: prop.sand.color });
+              sandEmitters.push(foot.source);
+            }
+          } else sandEmitters.push(prop.sand);
         }
       }
     },
     async add(definition) {
       if (!definition.id || ![definition.s, definition.h, definition.width].every(Number.isFinite) ||
-        definition.width < .35 || definition.width > 18) throw new Error('The prop placement is invalid.');
+        definition.width < .35 || definition.width > (sceneAssets.has(definition.asset) ? 48 : 18)) throw new Error('The prop placement is invalid.');
       const existing = props.get(definition.id);
       if (definition.asset) {
+        const builtin = definition.id === definition.asset && sceneAssets.get(definition.asset);
+        if (builtin) {
+            if (builtin.migrate) definition = builtin.migrate(definition, builtin);
+          if (existing) return change(existing, { ...definition, motion: definition.motion ?? null });
+          return mount(definition, blank);
+        }
         const asset = definition.asset === definition.id && homeAssets.get(definition.asset);
         if (!asset) throw new Error('This original prop could not load.');
         if (existing) return change(existing, { ...definition, motion: definition.motion ?? null });
@@ -522,7 +630,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       prop.mesh.material.dispose();
       props.delete(id);
       if (selected === id) selected = null;
-      if (riding === prop) riding = null;
+      if (riding === prop) stopRide();
       if (nightDoor === prop) nightDoor = null;
     },
     select(id) { selected = id; },

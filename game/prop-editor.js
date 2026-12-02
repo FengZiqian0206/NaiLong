@@ -1,4 +1,4 @@
-import { MAX_SHARED_IMAGE_BYTES } from './shared-props.js?v=20261130';
+import { MAX_SHARED_IMAGE_BYTES } from './shared-props.js?v=20261202-scene-prop-release';
 import { WORLD } from './world.js?v=20261123b';
 import { createColliderEditor } from './collider-editor.js?v=20261127';
 import { createMovementEditor } from './movement-editor.js?v=20261127e';
@@ -39,6 +39,12 @@ const chinese = {
   'Publish layout': '发布布局',
   'Cancel': '取消',
   'Placed object': '已放置物品',
+  'Locate object': '定位物品',
+  'Restore scene object': '重新添加关卡物品',
+  'Choose an object to restore': '选择要重新放置的物品',
+  'Scene interaction': '关卡互动',
+  '03 · Playground': '03 · 游乐场',
+  '04 · Work district': '04 · 工作街区',
   'Width': '宽度',
   'Height': '高度',
   'Object width': '物品宽度',
@@ -158,7 +164,7 @@ async function usePropStorage(database, mode, operation) {
 
 export function createPropEditor({
   root, canvas, getPoint, addProp, pickProp, editProp, removeProp, selectProp, restoreProps, clearInput,
-  loadSharedProps, publishSharedProps, defaultProps = [], previewZone = () => {},
+  loadSharedProps, publishSharedProps, defaultProps = [], scenePresets = [], revealProp = () => {}, previewZone = () => {},
   setCollisionBlocks = () => {}, previewCollisionBlocks = () => {}, previewMotion = () => {},
 }) {
   const stylesheet = document.createElement('link');
@@ -203,6 +209,10 @@ export function createPropEditor({
     <label><span data-text="Placed object">Placed object</span>
       <select name="prop" disabled></select>
     </label>
+    <button type="button" data-action="locate" data-text="Locate object" disabled>Locate object</button>
+    <label data-restore-row hidden><span data-text="Restore scene object">Restore scene object</span>
+      <select name="restore-scene"></select>
+    </label>
     <div class="prop-editor-properties">
       <div>
         <label for="prop-width" data-text="Width">Width</label> <output for="prop-width" aria-hidden="true"></output>
@@ -223,6 +233,7 @@ export function createPropEditor({
     <div class="prop-editor-reaction" hidden>
       <label><span data-text="On interaction">On interaction</span>
         <select name="behavior">
+          <option value="scene" data-text="Scene interaction">Scene interaction</option>
           <option value="bounce" data-text="Bounce">Bounce</option>
           <option value="disappear" data-text="Disappear">Disappear</option>
           <option value="image" data-text="Show image">Show image</option>
@@ -274,6 +285,9 @@ export function createPropEditor({
     output: panel.querySelector(`output[for="prop-${dimension}"]`),
   }));
   const propList = panel.querySelector('[name=prop]');
+  const presetById = new Map(scenePresets.map(prop => [prop.id, prop]));
+  const restoreList = panel.querySelector('[name=restore-scene]');
+  const locateButton = button('locate');
   const status = panel.querySelector('[role=status]');
   const tools = [...panel.querySelectorAll('[data-tool]')];
   const objectsPanel = panel.querySelector('.prop-editor-objects');
@@ -409,6 +423,9 @@ export function createPropEditor({
   function syncControls() {
     const selection = definitions.get(selectedId);
     propList.value = selectedId ?? '';
+    locateButton.disabled = saving || !selection;
+    restoreList.disabled = saving || placing || !loaded;
+    behaviorInput.querySelector('[value=scene]').hidden = !presetById.has(selectedId);
     propList.disabled = saving || definitions.size === 0;
     removeButton.disabled = interactiveInput.disabled = saving || !selection;
     interactiveInput.checked = selection?.interactive !== false;
@@ -429,6 +446,7 @@ export function createPropEditor({
     for (const { dimension, input, output } of sizeFields) {
       const size = selection?.[dimension];
       input.disabled = saving || !selection;
+      input.max = presetById.has(selectedId) ? 48 : MAX_SIZE;
       input.value = size ?? DEFAULT_WIDTH;
       output.value = Number.isFinite(size) ? Number(size.toFixed(2)).toString() : '';
     }
@@ -451,9 +469,21 @@ export function createPropEditor({
     const empty = new Option(t(definitions.size ? 'Select an object' : 'No objects placed'), '');
     empty.disabled = true;
     propList.replaceChildren(empty);
+    const groups = new Map();
     for (const prop of definitions.values()) {
-      propList.add(new Option(propName(prop), prop.id));
+      const groupName = presetById.get(prop.id)?.group;
+      if (groupName && !groups.has(groupName)) {
+        const group = document.createElement('optgroup');
+        group.label = t(groupName);
+        groups.set(groupName, group);
+        propList.append(group);
+      }
+      (groups.get(groupName) ?? propList).append(new Option(propName(prop), prop.id));
     }
+    const missing = scenePresets.filter(prop => !definitions.has(prop.id));
+    restoreList.closest('label').hidden = !missing.length;
+    restoreList.replaceChildren(new Option(t('Choose an object to restore'), ''),
+      ...missing.map(prop => new Option(propName(prop), prop.id)));
     listDependencies();
     syncControls();
   }
@@ -638,6 +668,26 @@ export function createPropEditor({
     }
   }
 
+  locateButton.addEventListener('click', () => {
+    const prop = definitions.get(selectedId);
+    if (prop) revealProp(prop);
+  });
+  restoreList.addEventListener('change', async () => {
+    const preset = presetById.get(restoreList.value);
+    if (!preset || definitions.has(preset.id)) return;
+    placing = true; syncControls();
+    try {
+      const restored = await addProp(preset);
+      definitions.set(preset.id, restored);
+      edits.set(preset.id, restored);
+      select(preset.id); revealProp(restored);
+      setHint('Drag to adjust the position, then save.');
+    } catch (error) {
+      setHint(error.message || 'Object placement failed.');
+    } finally {
+      placing = false; listProps();
+    }
+  });
   fileButton.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {
     const file = fileInput.files[0];

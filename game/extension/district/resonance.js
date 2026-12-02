@@ -23,11 +23,16 @@ export const score = route.map((id, i) => ({
 
 // The engine's regular solids have colliding undersides. A drum membrane should
 // catch descending feet while allowing a jump straight up through a stack.
-export function syncDrumSurfaces(feet, blocks, add, remove) {
+export function syncDrumSurfaces(feet, blocks, add, remove, drum) {
   for (const pad of drumSurfaces) {
     const key = 'rhythm-' + pad.id;
     const enabled = blocks.has('wd-' + key);
-    if (!enabled && feet <= pad.y) add(key, pad.x, pad.y, pad.width);
+    if (pad.id === 'drumhead' && drum !== undefined) {
+      if (!drum || drum.visible === false) { if (enabled) remove(key); continue; }
+      const top = drum.y + 3.5 * drum.height / 34;
+      if (feet <= top) add(key, drum.x + 3 * drum.width / 38, top, 32 * drum.width / 38);
+      else if (enabled && feet > top + 1) remove(key);
+    } else if (!enabled && feet <= pad.y) add(key, pad.x, pad.y, pad.width);
     else if (enabled && feet > pad.y + 1) remove(key);
   }
 }

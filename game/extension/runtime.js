@@ -1,12 +1,11 @@
-import {addSceneList} from './editor-list.js';
 import * as THREE from '../../vendor/three.module.min.js';
 import { PANELS, worldAt, setCustomColliders, SPAWN } from '../scenes.js?v=20261127e';
 import { WORLD } from '../world.js?v=20261123b';
-import { createMirrors } from './mirrors/index.js?v=20261202-sandflow';
-import { createCircus } from './circus/index.js?v=20261202-sandflow';
-import { createLake } from './lake/lake.js?v=20261202-sandflow';
-import { startRace } from './race/race.js';
-import { createDistrict } from './district/district.js?v=20261202-sandflow';
+import { createMirrors } from './mirrors/index.js?v=20261202-editor-grain';
+import { createCircus } from './circus/index.js?v=20261202-scene-prop-release';
+import { createLake } from './lake/lake.js?v=20261202-editor-grain';
+import { createKart } from './race/kart.js';
+import { createDistrict } from './district/district.js?v=20261202-editor-grain';
 import { createProximityGlow } from './proximity.js';
 import { createGarden } from './garden/index.js?v=20261202-sandflow';
 import { createReflectionBridge } from './garden/reflection-bridge.js?v=20261202-c4-manual-run';
@@ -54,7 +53,7 @@ function paintLayer(scene, panel, bounds) {
   // A vertical shift in painted pixels follows the local normal around the ring.
   // Keep both rows of vertices on the GPU, including on the bobbing ferry.
   const radialShift={value:0};
-  let movable=false, baseRadius=0;
+  let movable=false, baseRadius=0, layoutWidth=width, layoutHeight=height;
   function enableVerticalMotion(){
     geo.computeBoundingSphere();
     baseRadius=geo.boundingSphere.radius;
@@ -68,6 +67,24 @@ function paintLayer(scene, panel, bounds) {
   }
   if(bounds.movable)enableVerticalMotion();
   return {canvas,ctx,dirty(){map.needsUpdate=true},visible(value){mesh.visible=value},
+    setBounds(nextX,nextY,nextWidth,nextHeight){
+      if (![nextX,nextY,nextWidth,nextHeight].every(Number.isFinite) || nextWidth<=0 || nextHeight<=0)return;
+      if (layoutWidth!==nextWidth || layoutHeight!==nextHeight) {
+        layoutWidth=nextWidth; layoutHeight=nextHeight;
+        const attr=geo.getAttribute('position');
+        for(let i=0;i<=segments;i++){
+          const s=panel.start+(x+i/segments*nextWidth)*panel.pixelScale;
+          for(const v of [0,1]){
+            const h=(panel.baseline-y-(1-v)*nextHeight)*panel.pixelScale;
+            const pos=worldAt(s,h);
+            attr.setXYZ(i*2+v,pos.x,pos.y,-1);
+          }
+        }
+        attr.needsUpdate=true; geo.computeBoundingSphere(); baseRadius=geo.boundingSphere.radius;
+        geo.boundingSphere.radius+=Math.abs(radialShift.value);
+      }
+      this.moveTo(nextX,nextY);
+    },
     moveTo(nextX,nextY=y){
       mesh.rotation.z=-(nextX-x)*panel.pixelScale/WORLD.ringRadius;
       const shift=(y-nextY)*panel.pixelScale;
@@ -78,37 +95,10 @@ function paintLayer(scene, panel, bounds) {
     }};
 }
 
-function createKart(h) {
-  const gate={id:'kart-gate',x:1118,y:326,width:168,height:193,paint(c){
-    // Follow the scalloped marquee and both uprights. Leave the doorway hollow.
-    c.beginPath();c.moveTo(4,191);c.lineTo(4,69);
-    c.bezierCurveTo(14,56,23,44,35,37);
-    c.bezierCurveTo(47,18,61,18,71,15);
-    c.quadraticCurveTo(79,1,84,2);c.quadraticCurveTo(90,5,94,15);
-    c.bezierCurveTo(120,18,146,40,163,69);c.lineTo(163,191);
-    c.lineTo(151,191);c.lineTo(151,92);
-    c.bezierCurveTo(117,56,51,56,17,92);c.lineTo(17,191);c.closePath();c.fill();
-  }};
-  let close=null;
-  const inReach=()=>{const p=h.player();return p.active && Math.abs(p.x-1197)<72 && Math.abs(p.feet-532)<44;};
-  const leave=()=>{close=null;h.modal(false)};
-  return {
-    // The painted arch has two narrow feet with an open driveway between them.
-    sandTargets:[4,151].map((offset,i)=>({id:gate.id+'-'+i,x:gate.x+offset,y:gate.y+187,width:13,height:4})),
-    update(){if(!close && inReach())h.highlight(gate);},
-    interact(){
-      if(close || !inReach())return false;
-      h.modal(true);
-      close=startRace({onExit:leave,onFinish:result=>h.complete('kart-race',result)});
-      return true;
-    },
-    reset(){if(close){close();leave()}}
-  };
-}
-
-export function createReview({scene,root,canvas,player,keys,clearInput,snapCamera,interactive,closeEditor,previewRoom}) {
+export function createReview({scene,root,canvas,camera,player,keys,clearInput,snapCamera,interactive,props,previewRoom}) {
   const instances=[], dynamic=new Map(), complete=new Map(), holds=new Set();
   const sandEmitters=[], sandByTarget=new WeakMap();
+  const projected = new THREE.Vector3();
   let rail=null;
   let editorBlocks=[], modalOwner=null, hint='', timer=0, active=true;
   let target=null, activityText='', nativePrompt=null;
@@ -169,15 +159,22 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
   }
   function host(index,id) {
     const panel=PANELS[index];
-    return {root,ceiling:engage,enabled:()=>locate(panel).active,player:()=>locate(panel),
+    return {root,ceiling:engage,bind:props.bind,object:props.object,moveTrack:props.moveTrack,
+      isRiding:key=>props.ridingId===key,cancelRide:()=>props.exitRide(),enabled:()=>locate(panel).active,player:()=>locate(panel),
       input:()=>({move:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),e:keys.has('KeyE')}),
       layer:bounds=>paintLayer(scene,panel,bounds),
+      screenPoint(x,y){
+        const point=worldAt(panel.start+x*panel.pixelScale,(panel.baseline-y)*panel.pixelScale);
+        projected.set(point.x,point.y,-1).project(camera);
+        return {x:canvas.offsetLeft+(projected.x+1)*canvas.clientWidth/2,
+          y:canvas.offsetTop+(1-projected.y)*canvas.clientHeight/2};
+      },
       prompt(message,point){
-        if(!locate(panel).active || modalOwner || hint)return;
+        if(index!==5 || !locate(panel).active || modalOwner || hint)return;
         hint=message;
         if(index===5 && point)nativePrompt={s:panel.start+point.x*panel.pixelScale,h:(panel.baseline-point.y)*panel.pixelScale+.3};
       },
-      highlight(value){if(!target && !rail && !modalOwner && locate(panel).active)target=value;},
+      highlight(value){if(index===5 && !target && !rail && !modalOwner && locate(panel).active)target=value;},
       status(value){if(!modalOwner && locate(panel).active)activityText=value;},
       say(zh,en=''){status.textContent=zh;translation.textContent=en;announce=zh;timer=3.2;toast.hidden=false;},
       complete(key,info={}){
@@ -233,14 +230,16 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
     select.addEventListener('change',()=>{const item=activities[Number(select.value)];if(item)jump(...item);select.value='';});
     root.append(nav);
   }
-  const editor=root.querySelector('.prop-editor');
-  if(editor)addSceneList(editor,activities,(index,x,feet)=>{closeEditor();jump(index,x,feet);});
   const requested=Number(params.get('review'));
   if(previewRoom){
     const idx=requested===4?3:2;
     jump(idx,idx===2?201:104,idx===2?532:621.5);
   }
   const api={
+    reveal(prop) {
+      const panel=PANELS.find(p=>prop.s>=p.start && prop.s<=p.start+p.length);
+      if(panel)jump(panel.index,(prop.s-panel.start)/panel.pixelScale,panel.baseline-(prop.h-prop.height/2)/panel.pixelScale);
+    },
     stepRail,detach,get inverted(){return Boolean(rail);}, get roll(){return (rail?.phase??0)*Math.PI;},
     get modal(){return modalOwner!==null;},get hold(){return holds.size>0;},get hasPrompt(){return !!(target||hint||rail);},
     get prompt(){return nativePrompt;},
@@ -289,7 +288,7 @@ export function createReview({scene,root,canvas,player,keys,clearInput,snapCamer
       if(scoreNode.hidden===Boolean(activityText))scoreNode.hidden=!activityText;
     },
     reset(){detach();for(const {instance} of instances)instance.reset?.();complete.clear();holds.clear();modalOwner=null;timer=0;toast.hidden=true;clearFocus();},
-    diagnostics(){return {inverted:!!rail,completed:[...complete.keys()],message:announce,prompt:hint,highlight:target?.id??null,status:activityText,modal:!!modalOwner,held:holds.size>0};}
+    diagnostics(){return {inverted:!!rail,completed:[...complete.keys()],message:announce,prompt:hint,highlight:target?.id??([2,3].includes(currentIndex)?props.activeId:null),status:activityText,modal:!!modalOwner,held:holds.size>0};}
   };
   if(params.has('debug')){
     window.realmReview={visit:(stage,x,feet)=>jump(stage-1,x,feet??(stage===3?532:621.5)),state:()=>({...api.diagnostics(),...locate(PANELS[currentIndex]??PANELS[2])})};
