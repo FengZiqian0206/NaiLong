@@ -1,5 +1,6 @@
 import { createMusicAudio } from './music-audio.js';
 import { MUSIC_ART_SIZE, NOTE_REGIONS, traceNote } from './music-layout.js';
+import { countEndingInteraction } from '../../ending-score.js';
 
 const artURL = new URL('./assets/music-board.png', import.meta.url).href;
 const styleURL = new URL('./music.css', import.meta.url).href;
@@ -93,6 +94,7 @@ export function createMusicPerformance(root, { clearInput = () => {}, focusGame 
   }
   function play(index, event) {
     if (!active || disposed) return;
+    countEndingInteraction('stairs', 8);
     const note = NOTE_REGIONS[index], rect = canvas.getBoundingClientRect();
     const pointer = event.detail > 0 && rect.width > 0;
     effects.push({ index, started: win.performance.now(),
