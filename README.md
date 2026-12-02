@@ -1,216 +1,69 @@
-# NaiLong
+[**Play The Unnamed Realm**](https://fengziqian0206.github.io/NaiLong/)
 
-## 圆环漫游 · 可玩原型
+# The Unnamed Realm｜未名之境
 
-[点击进入游戏](https://fengziqian0206.github.io/NaiLong/)
+## About the Game
 
-Three.js 二维侧视平台跳跃原型。规则圆环分为六个等长扇区，每区有一个场景和一段连接道路。六个场景依次为家、学校、游乐场、红色都市、旧车站和花园。场景 1 到场景 6 之间的五段道路使用提供的过渡图。
+**The Unnamed Realm** is a single-player 2D exploration platformer that runs in your browser. You guide a nameless traveler around a painted ring through six places inspired by stages of life. Along the way, you can piece together a family photo, help someone find their classroom, race a rival, or simply stop to play a few notes.
 
-世界画面的绘画滤镜沿用当前浏览器此前保存的数值。没有旧设置时使用较柔和的 25% 强度。六个关卡的边缘融入环形渐变，外缘向外延展，内缘的色彩带着噪波在圆心汇合。镜头拉远时，场景会轻微虚化，边缘更柔和地融入背景。第六关和第一关之间由渐变连接。调试地址加上 `&paint=off` 可临时关闭滤镜。
+The game's player-type assessment is designed to use the activities you choose to identify one of eight types. The result reflects what you enjoyed doing on that particular journey.
 
-学校是小雨和微风，游乐场是中雨和阵风，红色都市是小雨和雷声，旧车站是小雨、阵风和雷声，花园有微雨。关卡之间持续下雨，雨势、风量和雨色沿途渐变。手动或通关拉远镜头时，天气随即消失。背景原画由密集的柔边颗粒重新拼出。颗粒随噪波缓慢漂移，部分光尘沿着各关卡的上方飘散。
+## Team and Contributions
 
-| 按键 | 操作 |
-|---|---|
-| A / D（或左右方向键） | A 逆时针、D 顺时针绕环移动 |
-| 空格 | 跳跃；松开后在空中再按一次可二段跳（按住不会自动连跳） |
-| E | 与附近显示 E 的高亮物品互动。红色 × 表示缺少前置物品 |
-| V | 在角色视角和居中的整环视角之间切换 |
-| R | 回到起点并恢复默认视角 |
-| Esc / F 或左下角 Fullscreen | Esc退出全屏；F或点击可进入/退出；浏览器允许时Esc也尝试重新进入 |
+| Team member | Contributions |
+| --- | --- |
+| **Wensi Ouyang (欧阳文思)** | Game planning, gameplay interactions for Worlds 1–2, and game asset design. |
+| **Renji Li (李仁骥)** | Level layout design and gameplay interactions for Worlds 3–4. |
+| **Ziqian Feng (冯子乾)** | Overall game development lead. Built the circular world map and the character movement system. |
+| **Yanru Meng (蒙彦如)** | Game art, gameplay interactions for Worlds 5–6, and game asset design. |
 
-每个场景长约 101 世界单位，角色半径 0.62。每段过渡约 64 世界单位，按原图中的地标对齐两端，再在接头附近渐隐。游乐场入口用一段缓坡连接白色路沿与暖色地面。镜头随角色绕环平滑旋转，地平线比先前再低约 20% 屏高，跳跃与落地只带来轻微的上下偏移。右上角 WORLD MAP 以角色为中心显示附近圆环。游戏会在镜头接近时预加载关卡和过渡图，移出画面后停止绘制，走远后释放贴图。
+## Game Concept
 
-每次离地最多使用一次空中跳跃，上升或下落期间均可触发，落地后恢复。圆环外侧为上，重力指向圆心。角色在坡道上沿接触面移动。跌到圆环基线以下 2.6 单位时镜头停留在路面，跌到 6 单位时回到最近一次落脚的关卡起点。到达终点时镜头自动缓慢拉远，六条带着场景色彩的光线依次向内生长并汇入圆心。按 R 可回到整圈起点。
+The ring traces a life journey from the familiarity of home to school, play, work, community, and a final garden. Gravity pulls the traveler toward the center of the ring, so the view rotates as you move between worlds. You can turn back to revisit earlier places or keep following the main route.
 
-角色采用提供的待机、左右走、跳跃和交互图。角色本体为 90% 不透明度，身体色彩缓慢流动。角色色调和柔光随沿途环境渐变，并持续散发细小光粒。移动时，留在身后的粒子会缓慢向四周散开，部分顺着场景向上飘，约五秒后开始淡出。两次跳跃都先短暂蓄力压扁，起跳有光粒，落地有烟尘和触地声。走路时按步伐播放脚步声。家中有七件可互动的物品，靠近时最近的物品会沿轮廓亮起。按 E 播放角色动作、提示音和物品的弹性反馈。
+Each world offers optional activities that reveal different ways of enjoying a game. A locked door invites discovery, a race offers competition, and a neighbor gives you a reason to pause. Your actions can leave visible traces, such as a restored photograph, a lit badge display, or a courtyard arranged to your liking.
 
-在 Home 拾到钥匙后，对红柜门按 E 会切入夜景，走出门附近就会恢复白天。集齐三块照片碎片后可在原位补全相框，拾到狗铃铛后可给狗戴上铃铛。
+## The Six Worlds
 
-在学校铁门前靠近转学生小禾，按 E 对话。答应后，小禾会跟着玩家沿人行道走到第一扇蓝色双开门，在门口道谢并留下。婉拒后仍可回来再聊。靠近学校里的三枚星形徽章按 E 拾取。在跑道旁的三格徽章牌下按 E，可以一次放入背包里所有未放置的徽章，已点亮的槽位会保留。
+| World | Activities in the playable build |
+| --- | --- |
+| **1. Home** | Gather three fragments to restore a family photo and turn it over to read the bilingual note. Find a key that brings nightfall near the red door, or return the dog's missing bell. |
+| **2. School** | Walk a transfer student to the classroom, collect star badges to light the display, dodge falling books and climb over the stacks, or challenge a rival to a footrace. |
+| **3. Amusement Park** | Investigate a door behind a mirror, watch a puppet show, try the kart race, launch fireworks, or take a boat out to fish. |
+| **4. Work District** | Collect work gear and try walking on the ceiling, investigate an unnumbered workshop, help a courier sort parcels, restore a freight bridge, or try street volley and a rhythm challenge. |
+| **5. Community** | Explore a neighborhood around an old station, meet a resident, and play individual notes on the square's music board. |
+| **6. Garden** | Activate mirrors to form a bridge across the water, or arrange a bench, planter, and lamp in a private courtyard before reaching the final arch. |
 
-踩上学校黄色桥面左边的高台后，四本书会分批掉落，在两段黄色平台上堆成可跳踩的障碍。同一轮被两本不同的书砸中会回到学校入口，书本挑战重新开始。
+### Controls
 
-按 P 打开物品编辑器。右上角的 EN／中文按钮可切换语言。第一场景的七件原有物品和自行导入的 PNG 都能选择、拖动、移除，并分别调整宽度和高度。勾选「可交互」会启用靠近高亮和 E 键反馈。交互反馈可设为弹动、拾取消失或显示自选图片。图片淡入并放大，任意键或点击都能让它淡出。
+| Input | Action |
+| --- | --- |
+| **A / D** or **← / →** | Move along the ring |
+| **Space** | Jump. Press again in midair to double jump |
+| **E** | Send out a pulse and interact with nearby objects or characters |
+| **V** | Toggle the full-ring view |
+| **R** | Restart |
+| **F / Esc** | Toggle fullscreen with F or exit with Esc |
 
-拾取消失的物品会以 PNG 缩略图记在右上角地图下方。编辑器的「依赖物品」可同时勾选多个前置物品，玩家捡齐后目标物才开放 E 键互动。点击「绘制掉落区域」后可在场景中拖出边界，区域仅在编辑时可见。玩家进入区域时，物品会沿重力方向下落并在落地时轻弹。每次死亡重生时，掉落机关回到原位，重新进入触发区可再次触发。已拾取的物品仍保留在本轮记录里。按 R 重开时清空记录。
+## Player Types and Scoring
 
-勾选「移动物品」后，可以在场景中指定旋转中心，或者从物品所在位置依次点击添加曲线点，再点「完成轨迹」。玩家按 E 乘坐或离开。乘坐时角色隐藏，镜头沿圆环跟随并锁定上下偏移。物品上方提示 A 后退、D 前进、E 离开，旋转物体会显示左转和右转。两项同时设置时优先走曲线，到达终点自动下车。
+The design gives each type **four optional scoring opportunities**, for **32 across the six worlds**. Each opportunity counts once toward a single type and is worth up to 10 points. Each type has a maximum of **40 points**. Required route actions earn zero points. Skipping an activity, failing a challenge, and taking a detour carry zero penalties.
 
-用 Save locally 保存当前浏览器的草稿。用 Save globally 将布局及其图片发布到公开试玩版，其他浏览器打开同一个游戏链接即可加载。物品 PNG 和交互弹窗图片每张最多 100 MB（104,857,600 字节），发布时按原文件大小合计最多 200 MB。物品 PNG 的分辨率上限为 2,400 万像素。发布时需要为 `FengZiqian0206/NaiLong` 单独授权 Contents 读写权限的 [GitHub fine-grained token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)。令牌只用于这次发布请求。如果有人先发布了更新，保存会提示刷新后再重试。
+| Code | Player type | Scoring action | Points per opportunity |
+| --- | --- | --- | --- |
+| **A** | **Curious Explorer** | Find a key and open an optional door to an unknown place. | +10 |
+| **B** | **Imaginative Dreamer** | Choose to follow an optional story through to its ending. | +10 |
+| **C** | **Determined Challenger** | Attempt an optional puzzle, bridge repair, or platforming challenge. | +5 for attempting, +5 more for succeeding |
+| **D** | **Goal-Driven Collector** | Collect a designated cosmetic item or complete a set. | +10 |
+| **E** | **Caring Companion** | Help a character complete a request. | +10 |
+| **F** | **Spirited Competitor** | Opt in and finish a ranked race or contest. Any placement earns points. | +10 |
+| **G** | **Thrill Seeker** | Complete an action or audiovisual activity, such as triggering a chain of effects. | +10 |
+| **H** | **Peaceful Soul** | Complete a quiet activity such as tending, feeding, or arranging objects. | +10 |
 
-内建碰撞沿各场景的地面和连接道路布置。第一场景保留两处地面缺口，第六场景的石桥可步行跨过。要增加可落脚的平台，按 P 并切换到「碰撞块」，在场景中点击或拖动放置，再单独调节长宽。碰撞块在编辑时显示为黑色，游玩时隐形，可随物品布局一起保存。
+The highest score determines a single result. If several types share the highest score, the final prompt asks which of the corresponding activities you would most like to do. That choice determines the result. The same prompt applies if all scores are zero.
 
-全屏：浏览器要求用户操作，通常无法在刚加载时直接全屏。若页面已有有效授权操作则立即尝试，否则在第一次游戏按键或点击后自动进入。Esc可正常退出；再次Esc会在浏览器允许时尝试进入，若被限制，左下角提示点击或按F。Fullscreen控件可点击，退出后不会因为普通移动或点击而被强制自动拉回全屏。参考：[Fullscreen API](https://fullscreen.spec.whatwg.org/#dom-element-requestfullscreen) 与 [HTML用户激活规则](https://html.spec.whatwg.org/multipage/interaction.html#activation-triggering-input-event)。
+**Build status.** The public build includes the six-world route and closes with an animated view of the ring. The journey-wide score comparison and player-type result screen are planned features.
 
-切到其他窗口自动暂停，回来继续。起点在画面左端，顺时针走过六个场景，到达花园右侧拱门的终点后显示 100%。按 R 重来。英文界面保留「Around the ring」、左下控制说明和 WORLD MAP。本版以电脑键盘操作为目标。
+## Run Locally
 
-本地运行：在仓库目录执行 `python -m http.server 5188 --bind 127.0.0.1`，打开 `http://127.0.0.1:5188`，不要直接双击 HTML。无需安装 npm 包或构建；Three.js 0.180.0 已随仓库提供，许可证见 `vendor/THREE-LICENSE.txt`。
-
-验证使用 `node --test game/*.test.mjs`。自动走跳测试可穿过六个场景和五个过渡段并抵达终点。调试时可在 URL 加 `?debug&panel=0` 至 `?debug&panel=5` 预览场景，或用 `?debug&transition=1` 至 `?debug&transition=6` 预览连接道路。
-
-GitHub Pages 在主分支更新后运行自动检查并发布静态文件。以下策划中的剧情与解谜暂待实现。
-
-## 成员/分工
-
-欧阳文思：文案、剧情、归档、声音、作业提交
-
-李仁骥：关卡设计、部分美术
-
-冯子乾：开发
-
-蒙彦如：美术
-
-## 游戏概念
-游戏名称： The Unnamed Realm｜未名之境
-
-游戏类型： 单人 2D 探索、环境解谜、分支叙事
-
-目标玩家： 喜欢奇幻世界、轻度解谜与自我探索的玩家
-
-建议完整体验： 约 25–40 分钟；课程原型先完成 8–12 分钟 （待定）
-
-玩家扮演一名没有名字、没有既定身份的旅人，进入由多个独特领域组成的奇幻世界。在探索过程中，玩家通过改变环境、分配资源、回应居民和保留记忆等互动，逐渐展现自己重视的事物。游戏将根据玩家在不同情境中的选择，生成一段有具体旅程依据的价值倾向解读，并赋予玩家一个属于这次冒险的角色称号。
-
-
-**世界观与故事：**
-
-未名之境曾经拥有一张完整的地图。后来，居民对于“世界应该怎样运行”产生了不同的理解，地图逐渐分裂为多个领域。
-每个领域都拥有独特的运行规则，也保留着不同的生活方式与价值冲突。
-玩家在中央的无名驿站醒来，手中只有一本空白图册。守图人告诉玩家：
-“这里没有提前为你准备的名字。去看看，你愿意让什么留下，又愿意让什么改变。”
-
-玩家穿越不同领域，将旅途中的“回响”带回驿站。回响记录关键经历，并逐步改变图册、驿站陈设与角色外观。
-旅程结束时，世界会根据这些经历，为玩家提出一个名字。玩家可以接受称号，也可以重新为自己命名。
-
-**理论参考：**
-
-施瓦茨基本价值观理论关注的是：什么对一个人重要，以及不同目标之间如何相容或发生冲突。
-
-以经典十价值框架作为设计参考：
-| 价值方向 | 主要涉及的价值 | 关卡探索的问题 |
-|---|---|---|
-| 开放变化 | 自主、刺激 | 我愿意为了新的可能改变什么？ |
-| 保守维持 | 安全、遵从、传统 | 什么值得保护与延续？ |
-| 自我提升 | 成就、权力 | 我希望实现什么，又希望掌握多少决定权？ |
-| 自我超越 | 仁爱、普世关怀 | 我愿意为谁投入资源、承担责任？ |
-| 享乐 | 愉悦与感官满足 | 当下的快乐在我的选择中有多重要？ |
-
-## 世界与关卡规划
-| 区域 | 视觉语言 | 声音方向 |
-|---|---|---|
-| 无名驿站 | 米白、墨蓝、未完成的地图线条 | 稀疏钢琴、翻页声 |
-| 生长庭园 | 青绿、琥珀、植物与石质建筑 | 木质敲击、枝叶生长 |
-| 共灯之城 | 深蓝、暖金、管线与灯塔 | 灯具共鸣、城市低鸣 |
-| 折页档案馆 | 褪色红、纸白、折叠建筑 | 纸张摩擦、钟声 |
-| 无声群岛 | 靛紫、银白、可见声波 | 呼唤、回声与留白 |
-
-基于fzq在群里发的内容，我用ai生成的游戏关卡设置idea。
-
-**世界一：生长庭园——你愿意让什么改变？**
-
-主要张力： 开放变化与安全维持
-
-参考机制： “视线之外”
-
-核心能力： 注视使特定物体暂停变化；转身后，物体继续生长或老化。
-
-关卡 1：种子的阶梯——教学
-玩家面前是一株幼苗和一个高台。
-- 面向幼苗时，它保持原状。
-- 转身后，幼苗长成可攀爬的藤梯。
-- 回头时，藤梯停止生长。
-玩家学会“放开注视，可以创造道路”。这一段不计分。
-
-关卡 2：庭园的边界——价值取舍
-出口被藤蔓阻挡，旁边是居民维护多年的温室。玩家先看到两种改造方案的预览：
-| 行动 | 即时回应 | 保留与付出 |
-|---|---|---|
-| 调整屏风，让藤蔓继续生长 | 新道路出现，温室的一部分被植物覆盖 | 获得新的生态空间，改变原有布局 |
-| 固定藤蔓，修复旧升降梯 | 温室保持原状，旧通道恢复 | 保留居民熟悉的环境，需要投入修复资源 |
-
-关卡 3：离开前的种子——再次观察
-玩家获得一粒稀有种子，可以种在开放野地、交给温室照料，或带回驿站。不同选择形成不同的后续景象，用来观察玩家是否在新情境中延续此前倾向。
-
-**世界二：共灯之城——你的光照向哪里？**
-
-主要张力： 成就、权力与对他人的关怀
-
-参考机制： 光影变化；第一版先做固定灯位，无需实时复杂阴影
-
-核心能力： 搬运光源、分配能源，使道路、设施和居民活动发生变化。
-
-关卡 1：点亮道路——教学
-玩家将光核放入灯座，照亮一条通路。取出光核后，道路关闭，光核可以改用于另一设施。
-
-关卡 2：最后三枚光核——价值取舍
-城市正在恢复供电。玩家拥有三枚光核，所有设施的需求与效果提前可见：
-- 个人试炼塔： 消耗两枚，开启可展示玩家能力的挑战与专属徽记。
-- 公共升降机： 消耗两枚，让多名居民恢复出行。
-- 街角工坊： 消耗一枚，开放制作功能。
-- 休憩花园： 消耗一枚，形成可停留、欣赏的空间。
-主线出口不依赖某一种分配，避免“为了通关只能帮助别人”。玩家可以预览与调整，离开区域时才确认最终安排。
-
-关卡 3：谁来决定——补充观察
-居民邀请玩家处理灯塔未来的使用权。玩家通过操作控制台，把权限留给自己、交给维护者，或开放为共享控制。
-这一段补充观察“掌握决定权”的取向，避免将追求成就与控制他人混为一谈。
-
-**世界三：折页档案馆——什么值得带向未来？**
-
-主要张力： 传统、安全与自主改变
-
-参考机制： “折叠世界”＋“遗忘之地”
-
-核心能力： 用有限的地图槽位固定建筑，并在预设折线处连接区域。
-
-这里的“记忆”指游戏中的地图记录，不要求玩家记住密码或大量信息。
-
-关卡 1：折起远方——教学
-玩家拖动一条折线，让两个标有相同符号的平台相接，理解空间重组规则。
-
-关卡 2：只能固定两处——价值取舍
-一场空间潮汐即将重组档案馆。玩家可以固定三处区域中的两处：
-- 旧礼堂： 保存居民共同的仪式与历史。
-- 实验工坊： 提供创造新事物的空间。
-- 公共住所： 保留当下稳定的居住环境。
-玩家先与居民交谈，查看每个区域的用途，再将地图钉放入两个区域。未固定的区域会进入可见的封存状态，并非被描述为“从此毫无价值”。
-
-关卡 3：谁的历史——跨世界观察
-玩家发现档案馆缺少一群外来旅人的记录，可以用有限展位展示本地传统、外来故事，或重新组织为共同展览。
-这一段让“传统”与“广泛关怀”发生交叉，丰富结局依据。
-实现建议： 折叠只允许发生在两三个预设位置，使用动画和场景切换实现，不开发任意折叠系统。
-
-**世界四：无声群岛——当你的行动也影响别人**
-
-主要张力： 刺激、愉悦、安全与广泛关怀
-
-参考机制： “回声”
-
-核心能力： 按键蓄力发出声波，使路径短暂显形，并激活岛上的物件。
-
-关卡 1：听见道路——教学
-轻按能力键产生短声波，长按产生远声波。平台同时通过清晰线条显形，听力不影响完成关卡。
-
-关卡 2：沉睡的岛——价值取舍
-玩家要前往另一座岛，途中有正在休息的发光生物。
-- 释放强声波，可以开启宽阔的移动平台和壮观的音乐景象，但会改变生物的活动区域。
-- 调整反射器，可以建立安静的通路，但需要放弃一部分可用于音乐演出的共鸣石。
-- 将共鸣石留在岛上，可以维持栖息地，同时使用一条普通通路离开。
-不同路线的主要操作难度接近。选择围绕玩家想实现的目标和愿意承担的影响展开。
-
-关卡 3：为谁奏响——终章前观察
-玩家使用剩余共鸣石，在个人演出、居民庆典和栖息地声景之间安排用途，回应此前在共灯之城作出的资源选择。
-
-
-**角色称号draft**
-| 称号 | 旅程主题 |
-|---|---|
-| 拓境者 Pathfinder | 多次为新的可能创造空间 |
-| 守灯人 Keeper | 重视延续、稳定与照料 |
-| 织桥者 Bridgeweaver | 经常将资源用于连接人与人 |
-| 铸星者 Starforger | 重视实现目标、发展能力与留下作品 |
-
-结果文案示例：
-世界暂时称你为：织桥者。
-你把城市的光留给了公共升降机，也在档案馆为陌生旅人留下了位置。面对不同的人，你多次选择让道路连接得更远。
-但在庭园里，你也保护了居民熟悉的温室。对你而言，连接并不总意味着改变一切。
+From the repository root, run `python3 -m http.server 5188 --bind 127.0.0.1` and open [localhost:5188](http://127.0.0.1:5188/). The game runs directly in the browser with the bundled Three.js library. Run `npm test` to execute the automated checks.
