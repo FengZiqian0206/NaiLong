@@ -8,14 +8,16 @@
 
 The game's player-type assessment is designed to use the activities you choose to identify one of eight types. The result reflects what you enjoyed doing on that particular journey.
 
+![Gameplay preview showing the traveler approaching the end of the painted ring](artifacts/gameplay.gif)
+
 ## Team and Contributions
 
 | Team member | Contributions |
 | --- | --- |
-| **Wensi Ouyang (欧阳文思)** | Game planning, gameplay interactions for Worlds 1–2, and game asset design. |
-| **Renji Li (李仁骥)** | Level layout design and gameplay interactions for Worlds 3–4. |
-| **Ziqian Feng (冯子乾)** | Overall game development lead. Built the circular world map and the character movement system. |
-| **Yanru Meng (蒙彦如)** | Game art, gameplay interactions for Worlds 5–6, and game asset design. |
+| **Ziqian Feng**<br>冯子乾 | Overall game development lead. Built the circular world map and the character movement system. |
+| **Wensi Ouyang**<br>欧阳文思 | Game planning, gameplay interactions for Worlds 1–2, and game asset design. |
+| **Yanru Meng**<br>蒙彦如 | Game art, gameplay interactions for Worlds 5–6, and game asset design. |
+| **Renji Li**<br>李仁骥 | Level layout design and gameplay interactions for Worlds 3–4. |
 
 ## Game Concept
 
