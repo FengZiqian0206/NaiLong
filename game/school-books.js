@@ -10,6 +10,7 @@ const levelHeight = y => (school.baseline - y) * school.pixelScale;
 const approachStart = atPixel(1530), approachEnd = atPixel(1662);
 const approachTop = levelHeight(352);
 const leftBridgeTop = levelHeight(361), rightBridgeTop = levelHeight(362);
+const farDeckStart = atPixel(1850), farDeckEnd = atPixel(1940);
 const leftBookHeight = .96, rightBookHeight = 1.04;
 const warningLead = .55;
 const bookPlan = [
@@ -27,10 +28,10 @@ function reachedApproach(player) {
   return Math.abs(h - approachTop - WORLD.radius) < .72;
 }
 
-export function createSchoolBookChallenge(setPlatforms) {
+export function createSchoolBookChallenge(setPlatforms, onComplete = () => {}) {
   const books = bookPlan.map(plan => ({ ...plan, body: null }));
   const platforms = [];
-  let time = null, hits = 0;
+  let time = null, hits = 0, crossed = false;
 
   return {
     books,
@@ -40,6 +41,7 @@ export function createSchoolBookChallenge(setPlatforms) {
     reset() {
       time = null;
       hits = 0;
+      crossed = false;
       for (const book of books) book.body = null;
       if (platforms.length) {
         platforms.length = 0;
@@ -47,6 +49,14 @@ export function createSchoolBookChallenge(setPlatforms) {
       }
     },
     step(before, player, dt) {
+      if (!crossed && time !== null && hits < 2 && player.grounded) {
+        const s = player.progress * WORLD.totalLength;
+        const height = Math.hypot(player.x, player.y) - WORLD.ringRadius;
+        if (s >= farDeckStart && s <= farDeckEnd && Math.abs(height - approachTop - WORLD.radius) < .85) {
+          crossed = true;
+          onComplete();
+        }
+      }
       if (hits >= 2 || platforms.length === books.length) return 0;
       if (time === null) {
         if (!reachedApproach(player)) return 0;

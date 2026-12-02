@@ -1,0 +1,37 @@
+.school-letter {
+  box-sizing: border-box;
+  max-width: min(94vw, 34rem);
+  max-height: 94dvh;
+  overflow: auto;
+  padding: clamp(.8rem, 2vw, 1.5rem);
+  border: 2px solid #c89a52;
+  border-radius: .85rem;
+  background: #fff4e1;
+  color: #38294d;
+  text-align: center;
+}
+.school-letter::backdrop { background: #21192cce; }
+.school-letter h2 { margin: 0; font: 600 clamp(1.1rem, 4vw, 1.6rem) Georgia, serif; }
+.school-letter h2 i { display: block; font-size: .74em; }
+.school-letter p { margin: .65rem 0; font: .9rem/1.5 system-ui, sans-serif; }
+.school-letter-pieces {
+  width: min(65vw, 38dvh, 20rem);
+  margin: 0 auto .8rem;
+  display: grid;
+  gap: .28rem;
+}
+.school-letter-pieces.is-restored { gap: 0; }
+.school-letter-pieces > button {
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--strip-ratio, 720 / 305);
+  background: #f7e8cd var(--letter-image) no-repeat;
+  background-size: 100% 300%;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.school-letter-pieces > button[aria-pressed="true"] { outline: 3px solid #9f564d; z-index: 1; }
+.school-letter-pieces > button:focus-visible, .school-letter-close:focus-visible { outline: 3px solid #655386; z-index: 2; }
+.school-letter-pieces > button:disabled { cursor: default; opacity: 1; }
+.school-letter-close { background: #604d76; color: #fff6ea; border: 0; padding: .5rem 1rem; border-radius: 2rem; cursor: pointer; }

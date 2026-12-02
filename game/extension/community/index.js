@@ -1,6 +1,6 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { worldAt } from '../../scenes.js?v=20261127e';
-import { createMusicPerformance } from './music-performance.js';
+import { createMusicPerformance } from './music-performance.js?v=20261203-ending';
 
 // Reuse the existing published music prop, including its native proximity/E
 // prompt and original location. Its saved layout and image popup are unchanged.

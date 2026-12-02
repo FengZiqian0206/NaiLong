@@ -1,4 +1,5 @@
 import { ITEMS, H4_POINTS, loadCourtyard, saveCourtyard } from './state.js';
+import { markEndingMilestone } from '../../ending-score.js';
 
 const asset = name => new URL('./assets/' + name, import.meta.url).href;
 const styleURL = new URL('./garden.css', import.meta.url).href;
@@ -92,6 +93,7 @@ export function createCourtyard({ root = document.body, storage, onOpen = () => 
       paint();
     }
     if (button === saveButton && !saveButton.disabled) {
+      const changed = ITEMS.some(({ id }) => layout[id] !== record.layout[id]);
       let saved;
       try { saved = saveCourtyard(persistence, layout); }
       catch {
@@ -100,6 +102,7 @@ export function createCourtyard({ root = document.body, storage, onOpen = () => 
         return;
       }
       record = saved.state;
+      if (changed) markEndingMilestone('gardenArrange');
       if (saved.firstCompletion) onComplete({ activity: 'H4', dimension: 'H', points: H4_POINTS, layout: { ...layout } });
       close();
     }

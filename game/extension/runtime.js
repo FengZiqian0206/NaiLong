@@ -1,14 +1,35 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { PANELS, worldAt, setCustomColliders, SPAWN } from '../scenes.js?v=20261127e';
 import { WORLD } from '../world.js?v=20261123b';
+import { markEndingMilestone } from '../ending-score.js';
 import { createMirrors } from './mirrors/index.js?v=20261202-editor-grain';
 import { createCircus } from './circus/index.js?v=20261202-scene-prop-release';
 import { createLake } from './lake/lake.js?v=20261202-editor-grain';
 import { createKart } from './race/kart.js';
 import { createDistrict } from './district/district.js?v=20261202-editor-grain';
 import { createProximityGlow } from './proximity.js';
-import { createGarden } from './garden/index.js?v=20261202-sandflow';
-import { createReflectionBridge } from './garden/reflection-bridge.js?v=20261202-c4-manual-run';
+import { createGarden } from './garden/index.js?v=20261203-ending';
+import { createReflectionBridge } from './garden/reflection-bridge.js?v=20261203-ending';
+
+const endingMilestones = new Map([
+  ['park.mirror.secret-door', 'door2'],
+  ['district-unnumbered-studio', 'door3'],
+  ['circus-show', 'puppet'],
+  ['park.mirror.golden-key', 'mirror'],
+  ['district-freight-bridge', 'transport'],
+  ['district-work-kit', 'workSet'],
+  ['district-courier', 'courier'],
+  ['park.fireworks.launch', 'fireworks'],
+  ['lake-fish', 'fish'],
+]);
+
+function scoreCompletion(key, result) {
+  const milestone = endingMilestones.get(key);
+  if (milestone) markEndingMilestone(milestone);
+  if (key === 'kart-race' && result.won) markEndingMilestone('carRace');
+  if (key === 'district-volley' && result.player > result.cpu) markEndingMilestone('pinball');
+  if (key === 'district-resonance' && result.score === 8) markEndingMilestone('barrels');
+}
 
 const activities = [
   [2, 308, 532, '镜后小门'], [2, 457, 532, '探照灯'], [2, 588, 532, '镜中钥匙'],
@@ -178,6 +199,8 @@ export function createReview({scene,root,canvas,camera,player,keys,clearInput,sn
       status(value){if(!modalOwner && locate(panel).active)activityText=value;},
       say(zh,en=''){status.textContent=zh;translation.textContent=en;announce=zh;timer=3.2;toast.hidden=false;},
       complete(key,info={}){
+        // A completed race or song can be replayed for a better result.
+        scoreCompletion(key, info);
         if(complete.has(key))return false;
         const entry={id:key,scene:index+1,...info};
         complete.set(key,entry);

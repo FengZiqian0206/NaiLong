@@ -1,8 +1,9 @@
 import { scenePropAssets } from './extension/scene-props.js';
 import { placements as parkProps } from './extension/park-placements.js';
 import { placements as districtProps } from './extension/district/placements.js';
-import {createReview} from './extension/runtime.js?v=20261202-park-district-live';
-import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.js';
+import {createReview} from './extension/runtime.js?v=20261203-ending';
+import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.js?v=20261203-ending';
+import { getEndingResults, markEndingMilestone, resetEndingScore } from './ending-score.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { createPainterlyPass } from './painterly-pass.js?v=20261202-surface-flow';
 import { createSpaceWarp } from './space-warp.js?v=20261202-surface-flow';
@@ -22,9 +23,11 @@ import { createColorStreams } from './color-streams.js?v=20261202-grain-vortices
 import { createFallingSand } from './falling-sand.js?v=20261202-grain-vortices';
 import { createParticlePulse } from './particle-pulse.js?v=20261201-ribbons';
 import { createPlayerTrail } from './player-trail.js?v=20261201-ribbons';
-import { createProps, propPoint } from './props.js?v=20261202-editor-pickup';
+import { createProps, propPoint } from './props.js?v=20261203-ending';
 import { createPropEditor } from './prop-editor.js?v=20261202-scene-prop-release';
-import { createPropPopup } from './prop-popup.js?v=20261126b';
+import { createPropPopup } from './prop-popup.js?v=20261203-ending';
+import { createSchoolLetter } from './school-letter.js';
+import { SCHOOL_LETTER_ID } from './ending-props.js';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261202-startup';
 import { createPropHud } from './prop-hud.js?v=20261202-editor-pickup';
@@ -33,7 +36,7 @@ import { createMotionPreview } from './motion-preview.js?v=20261127e';
 import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261202-grain-vortices';
 import { createSchoolDialogue } from './school-dialogue.js?v=20261130-race';
 import { createSchoolBadgeBoard } from './school-badges.js?v=20261202-grain-vortices';
-import { createSchoolBookChallenge, createSchoolBookArtwork, SCHOOL_BOOK_SCENE } from './school-books.js?v=20261130-books';
+import { createSchoolBookChallenge, createSchoolBookArtwork, SCHOOL_BOOK_SCENE } from './school-books.js?v=20261203-ending';
 import { createSchoolRace, createSchoolRaceArtwork, isPlacedRaceRunner, SCHOOL_RACE_START } from './school-race.js?v=20261202-grain-vortices';
 
 const $ = (id) => document.getElementById(id);
@@ -118,6 +121,30 @@ let last = performance.now(), accumulator = 0;
 let overviewRequested = false, overviewBlend = 0, overviewAngle = 0, overviewDuration = 1.25;
 let overviewLoad = null, overviewReady = false, overviewStarted = 0;
 let finaleTime = 0;
+let resultPhase = 'waiting';
+let resultRun = 0;
+let resultRetry;
+
+function openResults() {
+  const run = resultRun;
+  resultPhase = 'loading';
+  resultRetry?.remove();
+  resultRetry = null;
+  import('./ending-ui.js').then(({ showEndingResults }) => {
+    if (run !== resultRun || !finished) return;
+    showEndingResults({ ...getEndingResults(), onClose: restart });
+    resultPhase = 'open';
+  }).catch(() => {
+    if (run !== resultRun || !finished) return;
+    resultPhase = 'retry';
+    resultRetry = document.createElement('button');
+    resultRetry.className = 'ending-retry';
+    resultRetry.textContent = '重新载入旅程结算 / Retry results';
+    resultRetry.onclick = openResults;
+    $('game').append(resultRetry);
+    resultRetry.focus();
+  });
+}
 
 function requestOverview(enabled, duration = 1.25) {
   if (overviewBlend === 0 || overviewBlend === 1) {
@@ -167,6 +194,7 @@ try {
     addArtwork(scene, frameRouteEnds(cameraPose, initialWidth, localViewHeight, endProgress), initialWidth, localViewHeight, { night: homeNight, pigmentFlow }),
     createCharacter(scene, WORLD.radius), createProps(scene, {
       sceneAssets: scenePropAssets([[2, parkProps], [3, districtProps]]),
+      onMilestone: markEndingMilestone,
       isScripted: prop => prop.id === STUDENT_PROP_ID || isPlacedRaceRunner(prop), night: homeNight,
     }),
   ]);
@@ -217,6 +245,7 @@ const popup = createPropPopup($('game'), { clearInput });
 const focusGame = () => canvas.focus({ preventScroll: true });
 const communityMusic = createCommunityMusic($('game'), { clearInput, focusGame });
 const familyPhoto = createFamilyPhoto($('game'), { clearInput, focusGame });
+const schoolLetter = createSchoolLetter($('game'), { clearInput, focusGame, onComplete: () => markEndingMilestone('letter') });
 const propHud = createPropHud($('game'));
 const pickupPoint = new THREE.Vector3();
 
@@ -244,7 +273,7 @@ function syncCollisionBlocks() {
 const schoolBooks = createSchoolBookChallenge(blocks => {
   bookPlatforms = blocks;
   syncCollisionBlocks();
-});
+}, () => markEndingMilestone('books'));
 const updateBookArtwork = createSchoolBookArtwork(scene, schoolBooks);
 const bookStatus = $('school-book-status');
 let markCollisionsReady;
@@ -302,7 +331,7 @@ const raceCountdown = $('school-race-countdown');
 const schoolDialogue = createSchoolDialogue($('game'), {
   clearInput, focusGame,
 });
-const interactionModalOpen = () => popup.active || familyPhoto.active || schoolDialogue.active || communityMusic.active || review.modal;
+const interactionModalOpen = () => resultPhase !== 'waiting' || popup.active || familyPhoto.active || schoolLetter.active || schoolDialogue.active || communityMusic.active || review.modal;
 
 review=createReview({scene,root:$('game'),canvas,camera,player,keys,clearInput,
   previewRoom, interactive:()=>!editor.active && !finished && !paused && !schoolRace.active, props,
@@ -359,6 +388,11 @@ function disembark(position) {
 }
 
 function restart() {
+  resultRun++;
+  resultPhase = 'waiting';
+  resultRetry?.remove();
+  resultRetry = null;
+  resetEndingScore();
   review.reset(); resetPlayer(player); clearInput();
   if (showEntry) placeAtBedside();
   actions.reset();
@@ -369,6 +403,7 @@ function restart() {
   homeNight.value = 0;
   propHud.reset();
   escort.reset();
+  schoolLetter.reset();
   badgeBoard.reset();
   schoolBooks.reset();
   schoolRace.reset();
@@ -389,6 +424,7 @@ window.addEventListener('keydown', (event) => {
 canvas.addEventListener('pointerdown', () => { void feedback.unlock(); });
 window.addEventListener('keydown', (event) => {
   if (entryState !== 'playing' || interactionModalOpen() || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (finished && event.code !== 'KeyR') return;
   if (event.code === 'KeyP' && !event.repeat && !isTyping(event)) {
     event.preventDefault();
     if (schoolRace.active) return;
@@ -431,7 +467,6 @@ window.addEventListener('keydown', (event) => {
       for (const id of inserted) propHud.remove(id);
       return;
     }
-    const musicTarget = props.activeId === MUSIC_PROP_ID;
     const interaction = player.falling || !propsReady ? null : props.interact(player);
     if (interaction?.type === 'blocked') return;
     if (interaction?.type === 'ride') {
@@ -442,11 +477,15 @@ window.addEventListener('keydown', (event) => {
     }
     actions.interact();
     if (interaction?.type === 'image') {
-      if (musicTarget) communityMusic.open();
-      else void popup.show(interaction.image);
+      if (interaction.id === MUSIC_PROP_ID) communityMusic.open();
+      else if (interaction.id === SCHOOL_LETTER_ID && !schoolLetter.complete) schoolLetter.show(interaction.image);
+      else void popup.show(interaction.image).then(shown => { if (shown) props.imageShown(interaction.id); });
     }
     if (interaction?.type === 'family-photo') familyPhoto.show();
-    if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) collectProp(interaction);
+    if (interaction?.type === 'pickup' && (!interaction.schoolBadge || badgeBoard.collect(interaction))) {
+      if (interaction.schoolBadge && badgeBoard.held + badgeBoard.lit === 3) markEndingMilestone('medals');
+      collectProp(interaction);
+    }
   }
   else if (event.code === 'Space') {
     if (review.inverted) { review.detach(); return; }
@@ -516,6 +555,12 @@ if (showEntry) {
 } else entry.hidden = true;
 
 function frame(now) {
+  if (resultPhase === 'open') {
+    // The result sheet covers the world. Resume 3D rendering on replay.
+    last = now;
+    requestAnimationFrame(frame);
+    return;
+  }
   const delta = Math.min((now - last) / 1000, .05); last = now;
   const lightPosition = player.progress * WORLD.totalLength;
   const lightScene = sceneAt(lightPosition), lightTransition = transitionAt(lightPosition);
@@ -566,12 +611,14 @@ function frame(now) {
       }
       const raceResult = schoolRace.step(before.progress * WORLD.totalLength, player.progress * WORLD.totalLength, PHYSICS.fixedDt);
       if (raceResult) {
+        if (raceResult === 'raceWon') markEndingMilestone('footRace');
         schoolDialogue.show(raceResult, beginSchoolRace, schoolRace.reset);
         accumulator = 0;
         break;
       }
       if (!editor.active && escort.step(player.progress * WORLD.totalLength,
         Math.hypot(player.x, player.y) - WORLD.ringRadius, player.grounded, PHYSICS.fixedDt)) {
+        markEndingMilestone('student');
         schoolDialogue.show('arrived');
         accumulator = 0;
         break;
@@ -664,7 +711,7 @@ function frame(now) {
     bookStatus.hidden = !bookMessage;
   }
   review.update(delta, entryState === 'playing' && !editor.active && !finished &&
-    !popup.active && !familyPhoto.active && !schoolDialogue.active && !communityMusic.active &&
+    !popup.active && !familyPhoto.active && !schoolLetter.active && !schoolDialogue.active && !communityMusic.active &&
     !schoolRace.active, !paused && !document.hidden, camera);
   const canInteract = entryState === 'playing' && !review.hasPrompt && propsReady && !finished &&
     !interactionModalOpen() && !schoolRace.active;
@@ -720,12 +767,14 @@ function frame(now) {
   updateRouteHud(now);
   renderer.info.reset();
   painterly.render(scene, camera, hero.visible ? hero.position : null, WORLD.radius);
+  if (finished && finishGrowth === 1 && resultPhase === 'waiting') openResults();
   if (debug) canvas.dataset.diagnostics = JSON.stringify({
     review: review.diagnostics(), x: player.x, y: player.y, grounded: player.grounded, groundId: player.groundId, jumps: player.jumps, airJumpUsed: player.airJumpUsed,
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, points: renderer.info.render.points,
     nx: player.nx, ny: player.ny, cameraAngle: framed.angle, cameraX: camera.position.x, cameraY: camera.position.y, viewHeight, viewWidth,
     elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: painterly.paintEnabled,
     overview: overviewRequested, overviewBlend, finishGrowth, weather, fallingSand, entryState,
+    ending: { phase: resultPhase, ...getEndingResults() },
     falling: player.falling, fallLocked: cameraPose.fallLocked, cameraLift: cameraPose.lift,
     respawns: player.respawnId, respawnScene: player.respawnScene + 1,
     fullscreen: Boolean(document.fullscreenElement),

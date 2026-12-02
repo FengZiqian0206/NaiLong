@@ -68,7 +68,8 @@ test('a real jump route reaches the trigger and landed books support the player 
   ];
   setCustomColliders(authored);
   t.after(() => setCustomColliders([]));
-  const challenge = createSchoolBookChallenge(books => setCustomColliders([...authored, ...books]));
+  let completions = 0;
+  const challenge = createSchoolBookChallenge(books => setCustomColliders([...authored, ...books]), () => completions++);
   const player = Object.assign(createPlayer(), floorPoint(atPixel(1370)), { grounded: true });
   const s = () => player.progress * WORLD.totalLength;
   const move = (frames, direction = 0, jump = false) => {
@@ -91,6 +92,7 @@ test('a real jump route reaches the trigger and landed books support the player 
   move(600);
   assert.equal(challenge.landed, 4);
   assert.equal(challenge.hits, 0);
+  assert.equal(completions, 0, 'waiting safely on the approach is not a crossing');
 
   function jumpTo(x) {
     const target = atPixel(x);
@@ -107,4 +109,5 @@ test('a real jump route reaches the trigger and landed books support the player 
   assert.equal(player.groundId, 'custom:school-book-4');
   jumpTo(1875);
   assert.equal(player.groundId, 'custom:right-deck');
+  assert.equal(completions, 1);
 });

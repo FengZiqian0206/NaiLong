@@ -5,6 +5,7 @@ import { PANELS, worldAt } from './scenes.js?v=20261127e';
 import { createFallingProp, stepFallingProp } from './prop-gravity.js?v=20261130-books';
 import { createPropMotion, normalizeMotion } from './prop-motion.js?v=20261127e';
 import { schoolBadgeFor } from './school-badges.js?v=20261130-badges';
+import { createEndingPropTracker } from './ending-props.js';
 
 import { offsetScenePose, sceneBounds, sceneReach, trackDirection } from './extension/scene-props.js';
 
@@ -81,14 +82,16 @@ function placeSandEmitter(prop, pose, pulse) {
 
 // The two imported objects keep the IDs of the published Home layout.
 const homeInteractions = new Map([
-  ['storage-door', { requires: ['key'] }],
+  ['storage-door', { requires: ['key'], milestone: 'door1' }],
   ['daf33741-9ff7-4332-ae74-e45156307a28', {
     replacement: 'family-photo-complete.webp',
     viewer: 'family-photo',
+    milestone: 'photo',
     requires: ['6f9cea0d-b8dc-4e81-bc42-dd78459e3829', '6a004b9a-51c9-4ad1-b1ee-74f640b0b2fd', '58a1a880-9350-4aa1-99df-2a8b28293f33'],
   }],
   ['41f0f81c-7a1c-4026-bb70-ada5c4132d3b', {
     replacement: 'dog-with-bell.webp',
+    milestone: 'bell',
     requires: ['f78a27e7-dd69-4cf1-a9fe-da900632d0ec'],
   }],
 ]);
@@ -221,11 +224,12 @@ async function uploadTexture(blob) {
   return texture;
 }
 
-export async function createProps(scene, { isScripted = () => false, night = { value: 0 }, sceneAssets = new Map() } = {}) {
+export async function createProps(scene, { isScripted = () => false, night = { value: 0 }, sceneAssets = new Map(), onMilestone = () => {} } = {}) {
   const props = new Map();
   const sandEmitters = [];
   let sandTintCanvas;
   const collected = new Set();
+  const endingProps = createEndingPropTracker(onMilestone);
   const sceneHooks = new Map();
   const sceneTextures = new Map();
   let riderOffset = null, awaitingRideInput = false;
@@ -417,6 +421,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
     get completedIds() { return [...props.values()].filter(prop => prop.completed).map(prop => prop.id); },
     get animatingId() { return [...props.values()].find(prop => prop.elapsed < bounceDuration)?.id ?? null; },
     get collectedIds() { return [...collected]; },
+    imageShown(id) { endingProps.view(id, collected); },
     get hazardStates() {
       const states = [];
       for (const { id, interactive, fadeTime, fall } of props.values()) {
@@ -446,6 +451,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       stopRide();
       active = null;
       collected.clear();
+      endingProps.reset();
       for (const prop of props.values()) {
         prop.fadeTime = null;
         prop.completed = false;
@@ -471,13 +477,15 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       if (blocked(target)) return { type: 'blocked' };
       if (target.id === 'storage-door') {
         nightDoor = target;
+        onMilestone(target.homeInteraction.milestone);
         return null;
       }
       if (target.replacement) {
+        if (!target.completed) onMilestone(target.homeInteraction.milestone);
         target.completed = true;
         if (target.homeInteraction.viewer) return { type: target.homeInteraction.viewer };
         if (target.behavior === 'image' && target.popupImage instanceof Blob) {
-          return { type: 'image', image: target.popupImage };
+          return { type: 'image', id: target.id, image: target.popupImage };
         }
         return null;
       }
@@ -496,6 +504,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       if (!target.motion && target.behavior === 'disappear') {
         target.fadeTime = 0;
         collected.add(target.id);
+        endingProps.pickup(target.id, collected);
         if (target.sceneAsset?.definition.behavior === 'disappear') target.sceneHooks?.interact?.();
         const { id, name, blob, asset, schoolBadge } = target;
         if (schoolBadge) return { type: 'pickup', id, name, blob, schoolBadge };
@@ -504,7 +513,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
         return { type: 'pickup', id, name, blob, url };
       }
       if (!target.motion && target.behavior === 'image' && target.popupImage instanceof Blob) {
-        return { type: 'image', image: target.popupImage };
+        return { type: 'image', id: target.id, image: target.popupImage };
       }
       if (!target.motion && target.behavior === 'scene') {
         target.elapsed = 0;

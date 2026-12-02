@@ -1,6 +1,7 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { PANELS, worldAt } from '../../scenes.js?v=20261127e';
 import { createReflectionRun } from './reflection-state.js?v=20261202-c4-manual-run';
+import { markEndingMilestone } from '../../ending-score.js';
 
 // Coordinates trace the two mirrors already painted into level6.png.
 const mirrors = [
@@ -87,7 +88,11 @@ export function createReflectionBridge(h) {
     if(!result.advanced)return;
     unlockSound();
     if(previous===0)first=0;
-    if(record.stage===2){second=0;bridge=0;successPending=true;}
+    if(record.stage===2){
+      second=0;bridge=0;successPending=true;
+      markEndingMilestone('waterBridge');
+      markEndingMilestone('finalBridge');
+    }
     dirty=true;
     if(result.awarded)h.complete(record.stage===1?'garden.reflection.first-mirror':'garden.reflection.bridge',{
       activity:'C4',dimension:'C',points:result.awarded,totalPoints:record.points,stage:record.stage,
