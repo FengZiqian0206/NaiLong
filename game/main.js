@@ -26,7 +26,7 @@ import { createProps, propPoint } from './props.js?v=20261202-editor-pickup';
 import { createPropEditor } from './prop-editor.js?v=20261202-scene-prop-release';
 import { createPropPopup } from './prop-popup.js?v=20261126b';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
-import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261202-scene-prop-release';
+import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261202-startup';
 import { createPropHud } from './prop-hud.js?v=20261202-editor-pickup';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
@@ -247,17 +247,22 @@ const schoolBooks = createSchoolBookChallenge(blocks => {
 });
 const updateBookArtwork = createSchoolBookArtwork(scene, schoolBooks);
 const bookStatus = $('school-book-status');
+let markCollisionsReady;
+const collisionsReady = new Promise(resolve => { markCollisionsReady = resolve; });
+let canWalk = false;
 const editor = createPropEditor({
   root: $('game'), canvas, clearInput, publishSharedProps, defaultProps: props.defaults, scenePresets: props.scenePresets, revealProp: prop => review?.reveal(prop),
   previewZone: props.previewZone,
   setCollisionBlocks(blocks) {
     authoredBlocks = blocks;
+    canWalk = true;
+    markCollisionsReady();
     syncCollisionBlocks();
   },
   previewCollisionBlocks: createColliderPreview(scene),
   previewMotion: createMotionPreview(scene),
   async loadSharedProps() {
-    const shared = await loadSharedProps();
+    const shared = await loadSharedProps({ deferImages: true });
     if (shared.includesDefaults) return shared;
     const layout = new Map(props.defaults.map(prop => [prop.id, prop]));
     for (const prop of shared.props) layout.set(prop.id, prop);
@@ -278,7 +283,7 @@ const editor = createPropEditor({
     const restored = [];
     for (let start = 0; start < definitions.length; start += 2) {
       const pair = definitions.slice(start, start + 2);
-      const results = await Promise.allSettled(pair.map(props.add));
+      const results = await Promise.allSettled(pair.map(async prop => props.add(prop.loadImages ? await prop.loadImages() : prop)));
       for (const result of results) {
         if (result.status === 'fulfilled') restored.push(result.value);
       }
@@ -487,12 +492,9 @@ if (showEntry) {
   requestOverview(true);
   overviewLoad = updateArtwork(cameraPose.progress, cameraPose,
     localViewHeight * window.innerWidth / window.innerHeight, localViewHeight, true, 1);
-  const [ringReady] = await Promise.all([overviewLoad, editor.ready]);
-  if (!ringReady) {
-    $('loading-status').textContent = '圆环加载失败，请刷新重试。 / The ring could not load. Please reload.';
-    throw new Error('Ring artwork unavailable');
-  }
-  overviewReady = true;
+  const openingOverview = overviewLoad;
+  void openingOverview.then(ready => { if (overviewLoad === openingOverview) overviewReady = ready; });
+  await Promise.race([collisionsReady, editor.ready]);
   placeAtBedside();
   Object.assign(cameraPose, createCameraPose(player, localViewHeight));
   requestAnimationFrame(() => {
@@ -524,7 +526,7 @@ function frame(now) {
   glowColor.copy(glowPalette[lightScene]).lerp(glowPalette[nextLight], blend);
   feedback.setGlowColor(glowColor);
   // Shared sprites belong to earlier rooms and may still be decoding in the editor.
-  const canStep = propsReady || lightScene === 2 || lightScene === 3;
+  const canStep = canWalk || propsReady || lightScene === 2 || lightScene === 3;
   if (canStep && !paused && !finished && !interactionModalOpen() && started) {
     accumulator += delta;
     const move = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
