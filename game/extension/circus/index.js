@@ -1,7 +1,6 @@
 import {createOrgan} from './organ.js';
-import {createStage, curtainTarget} from './stage.js';
+import {createStage} from './stage.js?v=20261202-scene-prop-release';
 
-const middle = 900;
 const duration = 9.0;
 const intro = '一个嘈杂的马戏团，里面似乎在进行仪式般的表演';
 const gloss = 'A racket rises from the circus. The show inside sounds almost like a ritual.';
@@ -121,29 +120,25 @@ export function createCircus(h) {
     state = 'idle'; frame = -1; curtain = 0; last = null;
     leave.hidden = true; stage.paint(-1, 0); organ.update(0);
   }
-  function canOpen(p) {
-    return p.active && p.feet >= 464 && p.feet <= 560 && Math.abs(p.x - middle) <= 158;
-  }
-  return {
-    sandTargets:[curtainTarget],
-    update() {
-      const player = h.player();
-      if (state === 'show' || state === 'choice') return;
-      const distance = Math.max(0, Math.abs(player.x - middle) - 175);
-      const fade = Math.max(0, 1 - distance / 400);
-      organ.update(player.active ? fade * fade * (3 - 2 * fade) : 0);
-      if (state === 'idle' && canOpen(player)) {
-        h.highlight(curtainTarget);
-        h.prompt('E  观看木偶戏 / Watch the puppet show');
-      }
-    },
+  h.bind('park-curtain', {
+    state:() => ({visible:state !== 'show' && state !== 'closing'}),
     interact() {
-      if (state !== 'idle' || !canOpen(h.player())) return false;
+      if (state !== 'idle') return;
       organ.unlock(); h.modal(true); state = 'choice';
       dialogue.showModal(); decline.focus({preventScroll: true});
       last = null;
       animation = win.requestAnimationFrame(run);
-      return true;
+    }
+  });
+  return {
+    update() {
+      const curtain=h.object('park-curtain');
+      if (curtain) stage.setBounds(curtain);
+      if (state === 'show' || state === 'choice') return;
+      const p=h.player();
+      const distance=curtain ? Math.max(0,Math.abs(p.x-curtain.cx)-curtain.width/2) : Infinity;
+      const fade=curtain ? Math.max(0,1-distance/(curtain.width*1.11)) : 0;
+      organ.update(p.active && curtain?.visible!==false ? fade*fade*(3-2*fade) : 0);
     },
     reset,
     dispose() {
