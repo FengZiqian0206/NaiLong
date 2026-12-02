@@ -123,7 +123,7 @@ function parseLayout(text) {
   return { version, revision, props, records, blocks: layoutBlocks(blocks), includesDefaults: includesDefaults === true };
 }
 
-async function readLayout(manifestURL) {
+async function readLayout(manifestURL, deferImages = false) {
   const response = await fetch(manifestURL, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(60000) });
   if (!response.ok) throw new Error('The shared layout is unavailable.');
   const { version, revision, props, records, blocks, includesDefaults } = parseLayout(await response.text());
@@ -156,21 +156,29 @@ async function readLayout(manifestURL) {
   }
   // Keep downloads bounded even when all objects use independent images.
   let next = 0;
+  async function hydrate(index) {
+    const { sprite, popup } = props[index];
+    return { ...records[index],
+      blob: records[index].asset ? undefined : await readImage(sprite, ['image/png']),
+      popupImage: popup ? await readImage(popup, photoTypes) : undefined,
+    };
+  }
+  if (deferImages) {
+    const placements = records.map((record, index) => ({ ...record, loadImages: () => hydrate(index) }));
+    return { revision, blocks, includesDefaults, props: placements };
+  }
   async function readObjects() {
     while (next < records.length) {
       const index = next++;
-      const { sprite, popup } = props[index];
-      Object.assign(records[index], {
-        blob: records[index].asset ? undefined : await readImage(sprite, ['image/png']),
-        popupImage: popup ? await readImage(popup, photoTypes) : undefined,
-      });
+      records[index] = await hydrate(index);
     }
   }
   await Promise.all(Array.from({ length: Math.min(4, records.length) }, readObjects));
   return { revision, blocks, includesDefaults, props: records };
 }
 
-export async function loadSharedProps() {
+export async function loadSharedProps({ deferImages = false } = {}) {
+  if (deferImages) return readLayout(localManifest, true);
   if (localManifest.origin === 'https://fengziqian0206.github.io' && localManifest.pathname.startsWith('/NaiLong/')) {
     // A saved layout is public as soon as the commit reaches GitHub, even while Pages rebuilds.
     try { return await readLayout(`${publicManifest}?t=${Date.now()}`); }
