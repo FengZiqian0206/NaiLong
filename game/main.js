@@ -210,29 +210,25 @@ const glowPalette = ['#ffc184', '#a5e8ff', '#e7a2ff', '#ff875c', '#78e4f5', '#f7
 const glowIntensity = [.92, .78, 1.13, 1.02, .84, .86];
 const glowColor = new THREE.Color();
 
-// Keep the map north-up and mark only the course between the two ends.
-const mapEnd = worldAt(routeEnd);
-const radius = WORLD.ringRadius;
-$('map-path').setAttribute('d', `M0,${-radius} A${radius},${radius} 0 ${endProgress > .5 ? 1 : 0} 1 ${mapEnd.x},${-mapEnd.y}`);
-const minimap = $('minimap'), mapPlayer = $('map-player');
-const progressText = $('progress').firstChild, progressFill = $('progress-fill');
-let mapX, mapY, mapUpdatedAt = -Infinity, lastPercent = -1;
+$('minimap').style.setProperty('--course-end', `${endProgress}turn`);
+const mapPlayer = $('map-player'), progressBar = $('ring-progress');
+const progressText = $('progress').firstChild;
+let mapPosition, mapUpdatedAt = -Infinity, lastPercent = -1;
 
 function updateRouteHud(now) {
   if (now - mapUpdatedAt >= 1000 / 30) {
     mapUpdatedAt = now;
-    const x = Math.round(player.x * 20) / 20, y = Math.round(-player.y * 20) / 20;
-    if (x !== mapX || y !== mapY) {
-      minimap.setAttribute('viewBox', `${x - 42} ${y - 25.2} 84 50.4`);
-      mapPlayer.setAttribute('cx', x);
-      mapPlayer.setAttribute('cy', y);
-      mapX = x; mapY = y;
+    // Route progress measures clockwise turns from the top of the world.
+    const position = Math.round(player.progress * 10000) / 10000;
+    if (position !== mapPosition) {
+      mapPlayer.style.transform = `rotate(${position}turn)`;
+      mapPosition = position;
     }
   }
   const percent = finished ? 100 : Math.min(99, Math.max(0, Math.floor(player.lapProgress / goalLapProgress * 100)));
   if (percent !== lastPercent) {
     progressText.nodeValue = String(percent).padStart(2, '0');
-    progressFill.style.width = `${percent}%`;
+    progressBar.setAttribute('aria-valuenow', percent);
     lastPercent = percent;
   }
 }
