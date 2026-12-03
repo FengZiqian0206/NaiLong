@@ -1,7 +1,7 @@
 import { scenePropAssets } from './extension/scene-props.js';
 import { placements as parkProps } from './extension/park-placements.js';
 import { placements as districtProps } from './extension/district/placements.js';
-import {createReview} from './extension/runtime.js?v=20261203-ending';
+import {createReview} from './extension/runtime.js?v=20261203-npc-visits';
 import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.js?v=20261203-ending';
 import { getEndingResults, markEndingMilestone, resetEndingScore } from './ending-score.js';
 import * as THREE from '../vendor/three.module.min.js';
@@ -23,7 +23,7 @@ import { createColorStreams } from './color-streams.js?v=20261202-grain-vortices
 import { createFallingSand } from './falling-sand.js?v=20261202-grain-vortices';
 import { createParticlePulse } from './particle-pulse.js?v=20261201-ribbons';
 import { createPlayerTrail } from './player-trail.js?v=20261201-ribbons';
-import { createProps, propPoint } from './props.js?v=20261203-ending';
+import { createProps, propPoint } from './props.js?v=20261203-npc-visits';
 import { createPropEditor } from './prop-editor.js?v=20261202-scene-prop-release';
 import { createPropPopup } from './prop-popup.js?v=20261203-ending';
 import { createSchoolLetter } from './school-letter.js';
@@ -770,7 +770,7 @@ function frame(now) {
     frame: framed,
   });
   feedback.updateThunder(weather.storm, weather.strike && !paused);
-  const gardenPrompt = panel === PANELS[5] ? review.prompt : null;
+  const gardenPrompt = panel === PANELS[4] || panel === PANELS[5] ? review.prompt : null;
   const prompt = review.modal ? null : (gardenPrompt ?? (review.hasPrompt ? null : (studentPrompt ?? racePrompt ?? boardPrompt ?? props.prompt)));
   if (prompt) {
     const point = worldAt(prompt.s, prompt.h);

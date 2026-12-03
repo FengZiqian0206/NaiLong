@@ -5,8 +5,8 @@ const objectives = {
   narrative: ['photo', 'letter', 'puppet', 'plate'],
   challenge: ['books', 'mirror', 'transport', 'waterBridge'],
   collection: ['clothes', 'medals', 'workSet', 'gardenSet'],
-  brotherhood: ['bell', 'student', 'courier'],
-  competition: ['footRace', 'carRace', 'pinball'],
+  brotherhood: ['bell', 'student', 'courier', 'neighborTea'],
+  competition: ['footRace', 'carRace', 'pinball', 'gardenRace'],
   sensation: ['fireworks', 'barrels', 'stairs', 'finalBridge'],
   leisure: ['flowers', 'fish', 'gardenTidy', 'gardenArrange'],
 };

@@ -10,6 +10,8 @@ import { createDistrict } from './district/district.js?v=20261202-editor-grain';
 import { createProximityGlow } from './proximity.js';
 import { createGarden } from './garden/index.js?v=20261203-ending';
 import { createReflectionBridge } from './garden/reflection-bridge.js?v=20261203-ending';
+import { createNeighborTea } from './npc/neighbor.js';
+import { createGardenInvitationRun } from './npc/traveler.js';
 
 const endingMilestones = new Map([
   ['park.mirror.secret-door', 'door2'],
@@ -21,6 +23,8 @@ const endingMilestones = new Map([
   ['district-courier', 'courier'],
   ['park.fireworks.launch', 'fireworks'],
   ['lake-fish', 'fish'],
+  ['community.neighbor.tea', 'neighborTea'],
+  ['garden.invitation-run', 'gardenRace'],
 ]);
 
 function scoreCompletion(key, result) {
@@ -180,7 +184,7 @@ export function createReview({scene,root,canvas,camera,player,keys,clearInput,sn
   }
   function host(index,id) {
     const panel=PANELS[index];
-    return {root,ceiling:engage,bind:props.bind,object:props.object,moveTrack:props.moveTrack,
+    return {root,ceiling:engage,bind:props.bind,object:key=>props.object(key,index),image:props.image,moveTrack:props.moveTrack,
       isFocused:key=>props.activeId===key,isRiding:key=>props.ridingId===key,cancelRide:()=>props.exitRide(),enabled:()=>locate(panel).active,player:()=>locate(panel),
       input:()=>({move:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),e:keys.has('KeyE')}),
       layer:bounds=>paintLayer(scene,panel,bounds),
@@ -191,11 +195,11 @@ export function createReview({scene,root,canvas,camera,player,keys,clearInput,sn
           y:canvas.offsetTop+(1-projected.y)*canvas.clientHeight/2};
       },
       prompt(message,point){
-        if(index!==5 || !locate(panel).active || modalOwner || hint)return;
+        if(![4,5].includes(index) || !locate(panel).active || modalOwner || hint)return;
         hint=message;
-        if(index===5 && point)nativePrompt={s:panel.start+point.x*panel.pixelScale,h:(panel.baseline-point.y)*panel.pixelScale+.3};
+        if(point)nativePrompt={s:panel.start+point.x*panel.pixelScale,h:(panel.baseline-point.y)*panel.pixelScale+.3};
       },
-      highlight(value){if(index===5 && !target && !rail && !modalOwner && locate(panel).active)target=value;},
+      highlight(value){if([4,5].includes(index) && !target && !rail && !modalOwner && locate(panel).active)target=value;},
       status(value){if(!modalOwner && locate(panel).active)activityText=value;},
       say(zh,en=''){status.textContent=zh;translation.textContent=en;announce=zh;timer=3.2;toast.hidden=false;},
       complete(key,info={}){
@@ -224,7 +228,7 @@ export function createReview({scene,root,canvas,camera,player,keys,clearInput,sn
   function install(index) {
     if(layerCache.has(index))return;
     layerCache.set(index,true);
-    const factories=index===2?[createMirrors,createCircus,createKart,createLake]:index===3?[createDistrict]:index===5?[createGarden,createReflectionBridge]:[];
+    const factories=index===2?[createMirrors,createCircus,createKart,createLake]:index===3?[createDistrict]:index===4?[createNeighborTea]:index===5?[createGarden,createGardenInvitationRun,createReflectionBridge]:[];
     for(const factory of factories){
       const id=Symbol(), instance=factory(host(index,id));
       instances.push({index,id,instance});
@@ -295,7 +299,7 @@ export function createReview({scene,root,canvas,camera,player,keys,clearInput,sn
       active=allow;
       hint='';target=null;activityText='';nativePrompt=null;
       const s=player.progress*WORLD.totalLength;
-      for(const idx of [2,3,5]){
+      for(const idx of [2,3,4,5]){
         const panel=PANELS[idx];
         if(s>=panel.start-20 && s<=panel.start+panel.length+20)install(idx);
       }

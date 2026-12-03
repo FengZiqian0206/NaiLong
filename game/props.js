@@ -400,11 +400,14 @@ export async function createProps(scene, { isScripted = () => false, night = { v
       const prop = props.get(id);
       if (prop) prop.sceneHooks = hooks;
     },
-    object(id) {
+    image(id) { return props.get(id)?.texture?.image ?? null; },
+    object(id, panelIndex) {
       const prop = props.get(id);
-      if (!prop?.sceneAsset) return null;
+      if (!prop) return null;
+      const panel = prop.sceneAsset?.panel ?? PANELS[panelIndex];
+      if (!panel) return null;
       const state = sceneState(prop);
-      return sceneBounds(prop, runtimePose(prop, state), state);
+      return sceneBounds(prop.sceneAsset ? prop : { ...prop, sceneAsset: { panel } }, runtimePose(prop, state), state);
     },
     moveTrack(id, direction, dt) {
       const prop = props.get(id);
@@ -556,7 +559,7 @@ export async function createProps(scene, { isScripted = () => false, night = { v
         if (prop.fadeTime !== null) prop.fadeTime = Math.min(fadeDuration, prop.fadeTime + dt);
         const fading = !editing && prop.fadeTime !== null;
         const fade = fading ? THREE.MathUtils.smoothstep(prop.fadeTime, 0, fadeDuration) : 0;
-        const state = !editing && prop.sceneAsset ? sceneState(prop) : defaultSceneState;
+        const state = !editing && (prop.sceneAsset || prop.sceneHooks) ? sceneState(prop) : defaultSceneState;
         const pose = editing ? prop : runtimePose(prop, state);
         prop.mesh.visible = (editing || (!prop.scripted && !prop.fall?.gone && (fading || state.visible !== false))) && fade < 1 &&
           Math.abs(routeDelta(pose.s, cameraS)) < Math.max(viewWidth, viewHeight) * .75 + 10 + prop.width;
