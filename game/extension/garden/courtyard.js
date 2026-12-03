@@ -1,4 +1,5 @@
 import { ITEMS, H4_POINTS, loadCourtyard, saveCourtyard } from './state.js';
+import { closedLockIcon } from '../../lock-icon.js';
 import { markEndingMilestone } from '../../ending-score.js';
 
 const asset = name => new URL('./assets/' + name, import.meta.url).href;
@@ -19,7 +20,7 @@ export function createCourtyard({ root = document.body, storage, onOpen = () => 
   overlay.className = 'garden-h4'; overlay.hidden = true;
   overlay.innerHTML = `
     <section class="garden-h4-panel" role="dialog" aria-modal="true" aria-label="留给自己的小院" tabindex="-1">
-      <button type="button" class="garden-h4-close" aria-label="关闭小院">×</button>
+      <button type="button" class="garden-h4-close" aria-label="关闭小院">${closedLockIcon}</button>
       <div class="garden-h4-scene" role="img" aria-label="小院布置预览">
         <div class="garden-h4-picture">
           <img class="garden-h4-background" src="${asset('courtyard-background.png')}" alt="" draggable="false">

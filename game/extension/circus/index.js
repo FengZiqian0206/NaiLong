@@ -1,4 +1,4 @@
-import {createOrgan} from './organ.js';
+import {createOrgan} from './organ.js?v=20261203-bgm';
 import {createStage} from './stage.js?v=20261202-scene-prop-release';
 
 const duration = 9.0;

@@ -259,6 +259,21 @@ button.ending-title:hover { filter: brightness(1.12); }
   .ending-axis { min-height: 24px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ending-sheet, .ending-popup-paper { animation: ending-appear .45s ease-out both; }
+  .ending-sheet { animation: ending-appear 1.2s ease-out both; }
+  .ending-radar-grid, .ending-radar-spoke { animation: ending-appear 1.2s ease-out .2s both; }
+  .ending-radar-field, .ending-radar-outline {
+    transform-origin: 50px 50px;
+    animation: ending-chart-appear 1.6s cubic-bezier(.2, .7, .2, 1) .6s both;
+  }
+  .ending-radar-point, .ending-axis { animation: ending-appear 1.2s ease-out 1s both; }
+  .ending-hero { animation: ending-appear 1.2s ease-out 1.3s both; }
+  .ending-names { animation: ending-appear 1s ease-out 1.6s both; }
+  .ending-hybrid { animation: ending-appear 1s ease-out 1.8s both; }
+  .ending-actions { animation: ending-appear .9s ease-out 2s both; }
+  .ending-popup-paper { animation: ending-appear .45s ease-out both; }
   @keyframes ending-appear { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes ending-chart-appear {
+    from { opacity: 0; transform: scale(.94); }
+    to { opacity: 1; transform: scale(1); }
+  }
 }

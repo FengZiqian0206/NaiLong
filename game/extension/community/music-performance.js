@@ -1,4 +1,5 @@
 import { createMusicAudio } from './music-audio.js';
+import { closedLockIcon } from '../../lock-icon.js';
 import { MUSIC_ART_SIZE, NOTE_REGIONS, traceNote } from './music-layout.js';
 import { countEndingInteraction } from '../../ending-score.js';
 
@@ -19,7 +20,7 @@ export function createMusicPerformance(root, { clearInput = () => {}, focusGame 
       <img class="community-music-art" src="${artURL}" loading="lazy" alt="六个可自由演奏的手绘音符" draggable="false" width="1958" height="803">
       <canvas class="community-music-effects" width="1958" height="803" aria-hidden="true"></canvas>
       ${NOTE_REGIONS.map((note, index) => `<button class="community-music-note" type="button" data-note="${index}" aria-label="演奏 ${note.name}" style="left:${100 * note.x / MUSIC_ART_SIZE.width}%;top:${100 * note.y / MUSIC_ART_SIZE.height}%;width:${100 * note.width / MUSIC_ART_SIZE.width}%;height:${100 * note.height / MUSIC_ART_SIZE.height}%;clip-path:polygon(${note.polygon.map(([x, y]) => `${100 * x / note.width}% ${100 * y / note.height}%`).join(',')})"></button>`).join('')}
-      <button class="community-music-close" type="button" aria-label="关闭音符演奏">×</button>
+      <button class="community-music-close" type="button" aria-label="关闭音符演奏">${closedLockIcon}</button>
     </section>`;
   root.append(overlay);
   const panel = overlay.querySelector('.community-music-panel');

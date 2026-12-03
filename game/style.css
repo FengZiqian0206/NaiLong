@@ -236,9 +236,37 @@ button.controls-row:disabled { cursor: default; opacity: .66; }
 .loading{position:absolute;inset:0;z-index:20;display:grid;place-content:center;background:#f4f2e9;font-size:14px}[hidden]{display:none!important}
 .loading p{max-width:min(360px,85vw);text-align:center;line-height:1.65}
 .ring-entry-ready .loading{cursor:pointer}
-.ring-entry-ready .controls-hud { --controls-bottom: max(66px, calc(env(safe-area-inset-bottom) + 59px)); z-index: 21; }
+.ring-entry-ready .controls-hud { inset: 0; z-index: 21; }
 .ring-entry-ready .controls-toggle { visibility: hidden; }
-.ring-entry-ready .controls-panel { pointer-events: none; }
+.ring-entry-ready .controls-panel {
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: min(780px, calc(100% - max(20px, env(safe-area-inset-left) + env(safe-area-inset-right))));
+  max-height: none;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(3px, 1vw, 8px);
+  padding: clamp(4px, 1vw, 11px);
+  overflow: visible;
+  pointer-events: none;
+}
+.ring-entry-ready .controls-row {
+  grid-template: 28px auto / minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  padding: 6px 2px;
+  gap: 4px;
+  font-size: clamp(9px, 1.6vw, 12px);
+  text-align: center;
+}
+.ring-entry-ready .controls-keys kbd {
+  min-width: 0;
+  padding: 3px clamp(2px, .55vw, 6px);
+  font-size: clamp(8px, 1.55vw, 10px);
+}
+.ring-entry-ready .controls-labels [lang="en"] {
+  font-size: clamp(8px, 1.45vw, 11px);
+  overflow-wrap: anywhere;
+}
 #enter-ring{position:absolute;left:50%;bottom:max(27px,calc(env(safe-area-inset-bottom) + 15px));transform:translateX(-50%);min-height:44px;padding:6px 20px;border:0;background:none;color:#293e3b;font:inherit;text-align:center;cursor:pointer}
 #enter-ring span{display:block}
 #enter-ring span+span{margin-top:4px;font-size:11px;letter-spacing:.05em}

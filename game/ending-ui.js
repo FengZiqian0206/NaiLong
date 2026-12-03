@@ -1,4 +1,5 @@
 import { playEndingTheme, stopEndingTheme } from './ending-audio.js';
+import { closedLockIcon } from './lock-icon.js';
 
 const types = {
   exploration: {
@@ -121,20 +122,33 @@ function readSound() {
   catch { return true; }
 }
 
+let stylesReady;
 function loadStyles() {
-  if (document.getElementById('ending-result-styles')) return;
-  const link = document.createElement('link');
-  link.id = 'ending-result-styles';
-  link.rel = 'stylesheet';
-  link.href = new URL('./ending-ui.css', import.meta.url).href;
-  document.head.append(link);
+  if (stylesReady) return stylesReady;
+  let link = document.getElementById('ending-result-styles');
+  stylesReady = new Promise((resolve, reject) => {
+    if (link?.sheet) return resolve();
+    if (!link) {
+      link = document.createElement('link');
+      link.id = 'ending-result-styles';
+      link.rel = 'stylesheet';
+      link.href = new URL('./ending-ui.css?v=20261203', import.meta.url).href;
+    }
+    link.addEventListener('load', resolve, { once: true });
+    link.addEventListener('error', () => reject(new Error('Could not load ending styles.')), { once: true });
+    if (!link.isConnected) document.head.append(link);
+  }).catch(error => {
+    link.remove();
+    stylesReady = undefined;
+    throw error;
+  });
+  return stylesReady;
 }
 
 let dismissPrevious;
 
-export function showEndingResults({ scores, winners, onClose }) {
+export function showEndingResults({ scores, winners, onClose, audio = true }) {
   dismissPrevious?.(false);
-  loadStyles();
 
   const leaders = [...new Set(winners)].filter(key => keys.includes(key));
   const hybrid = leaders.length > 1;
@@ -198,11 +212,15 @@ export function showEndingResults({ scores, winners, onClose }) {
   selectHero(selected);
 
   function startDetailMusic() {
-    if (currentDetail && soundOn && !document.hidden) playEndingTheme(currentDetail);
+    if (audio && currentDetail && soundOn && !document.hidden) playEndingTheme(currentDetail);
+  }
+
+  function stopDetailMusic() {
+    if (audio) stopEndingTheme();
   }
 
   function closeOverlay() {
-    stopEndingTheme();
+    stopDetailMusic();
     currentDetail = undefined;
     if (overlay.open) overlay.close();
     overlay.innerHTML = '';
@@ -217,11 +235,11 @@ export function showEndingResults({ scores, winners, onClose }) {
   }
 
   function showGallery(returnToKey) {
-    stopEndingTheme();
+    stopDetailMusic();
     currentDetail = undefined;
     fromGallery = true;
     const cards = keys.map(key => `<button type="button" class="ending-cat-card" data-card="${key}" aria-haspopup="dialog">${portrait(key)}<strong lang="zh-Hans">${types[key].zh}</strong><i lang="en">${types[key].en}</i></button>`).join('');
-    overlay.innerHTML = `<section class="ending-paper ending-popup-paper">${frame}<button class="ending-x" type="button" data-dismiss aria-label="关闭 / Close" title="关闭 / Close">×</button><h2 id="ending-popup-title" class="ending-gallery-title" tabindex="-1"><span lang="zh-Hans">猫咪图鉴</span><i lang="en">Cat gallery</i></h2><div class="ending-cat-grid">${cards}</div></section>`;
+    overlay.innerHTML = `<section class="ending-paper ending-popup-paper">${frame}<button class="ending-x" type="button" data-dismiss aria-label="关闭 / Close" title="关闭 / Close">${closedLockIcon}</button><h2 id="ending-popup-title" class="ending-gallery-title" tabindex="-1"><span lang="zh-Hans">猫咪图鉴</span><i lang="en">Cat gallery</i></h2><div class="ending-cat-grid">${cards}</div></section>`;
     openOverlay('gallery');
     if (returnToKey) overlay.querySelector(`[data-card="${returnToKey}"]`).focus({ preventScroll: true });
   }
@@ -233,19 +251,19 @@ export function showEndingResults({ scores, winners, onClose }) {
   }
 
   function showDetail(key, viaGallery) {
-    stopEndingTheme();
+    stopDetailMusic();
     currentDetail = key;
     fromGallery = viaGallery;
     const type = types[key];
     overlay.innerHTML = `<article class="ending-paper ending-popup-paper ending-detail">${frame}
-      <button class="ending-x" type="button" data-dismiss aria-label="关闭 / Close" title="关闭 / Close">×</button>
+      <button class="ending-x" type="button" data-dismiss aria-label="关闭 / Close" title="关闭 / Close">${closedLockIcon}</button>
       <div class="ending-detail-copy"><div class="ending-detail-label"><span aria-hidden="true">✧</span> ${type.label}</div>
         <h2 id="ending-popup-title" tabindex="-1"><span lang="zh-Hans">你是${type.zh}</span><i lang="en">${type.sentence}</i></h2>
         <div class="ending-detail-rule" aria-hidden="true"></div><p lang="zh-Hans">${type.story}</p><p lang="en">${type.translation}</p>
       </div><div class="ending-detail-media"><img class="ending-meme" src="${asset('memes', key)}" alt="${type.meme}"></div>
-      <div class="ending-detail-actions">${viaGallery ? '<button class="ending-action" type="button" data-back><span aria-hidden="true">‹</span><span lang="zh-Hans">返回图鉴</span><i lang="en">Back to gallery</i></button>' : ''}<button class="ending-action" type="button" data-sound></button></div>
+      <div class="ending-detail-actions">${viaGallery ? '<button class="ending-action" type="button" data-back><span aria-hidden="true">‹</span><span lang="zh-Hans">返回图鉴</span><i lang="en">Back to gallery</i></button>' : ''}${audio ? '<button class="ending-action" type="button" data-sound></button>' : ''}</div>
     </article>`;
-    soundLabel();
+    if (audio) soundLabel();
     openOverlay('detail');
     startDetailMusic();
   }
@@ -253,11 +271,11 @@ export function showEndingResults({ scores, winners, onClose }) {
   function dismiss(notify = true) {
     if (active.signal.aborted) return;
     active.abort();
-    stopEndingTheme();
+    stopDetailMusic();
     if (overlay.open) overlay.close();
     if (results.open) results.close();
     results.remove();
-    dismissPrevious = undefined;
+    if (dismissPrevious === dismiss) dismissPrevious = undefined;
     if (wasFocused?.isConnected) wasFocused.focus({ preventScroll: true });
     if (notify) onClose?.();
   }
@@ -280,7 +298,7 @@ export function showEndingResults({ scores, winners, onClose }) {
       soundOn = !soundOn;
       try { localStorage.setItem(soundPreference, soundOn ? 'on' : 'off'); } catch { /* Sound still works with storage disabled. */ }
       soundLabel();
-      if (soundOn) startDetailMusic(); else stopEndingTheme();
+      if (soundOn) startDetailMusic(); else stopDetailMusic();
     }
   });
   results.addEventListener('click', event => {
@@ -318,10 +336,19 @@ export function showEndingResults({ scores, winners, onClose }) {
     results.addEventListener(name, event => event.stopPropagation());
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopEndingTheme(); else startDetailMusic();
+    if (document.hidden) stopDetailMusic(); else startDetailMusic();
   }, { signal: active.signal });
-  window.addEventListener('pagehide', stopEndingTheme, { signal: active.signal });
-  results.showModal();
-  results.querySelector('h1').focus({ preventScroll: true });
+  window.addEventListener('pagehide', stopDetailMusic, { signal: active.signal });
+  // Keep the dialog closed until its CSS and initial portrait are ready. The
+  // first visit must never paint the browser's unstyled default dialog.
+  const image = hero.querySelector('img');
+  dismiss.ready = Promise.all([loadStyles(), image?.decode().catch(() => {})]).then(() => {
+    if (active.signal.aborted) return;
+    results.showModal();
+    results.querySelector('h1').focus({ preventScroll: true });
+  }).catch(error => {
+    dismiss(false);
+    throw error;
+  });
   return dismiss;
 }

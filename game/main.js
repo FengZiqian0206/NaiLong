@@ -1,9 +1,10 @@
 import { scenePropAssets } from './extension/scene-props.js';
 import { placements as parkProps } from './extension/park-placements.js';
 import { placements as districtProps } from './extension/district/placements.js';
-import {createReview} from './extension/runtime.js?v=20261203-npc-full-sprites';
-import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.js?v=20261203-ending';
+import {createReview} from './extension/runtime.js?v=20261203-locks';
+import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.js?v=20261203-locks';
 import { getEndingResults, markEndingMilestone, resetEndingScore } from './ending-score.js';
+import { createSceneMusic } from './scene-music.js?v=20261203-bgm';
 import * as THREE from '../vendor/three.module.min.js';
 import { createPainterlyPass } from './painterly-pass.js?v=20261202-surface-flow';
 import { createSpaceWarp } from './space-warp.js?v=20261202-surface-flow';
@@ -30,7 +31,7 @@ import { createSchoolLetter } from './school-letter.js';
 import { SCHOOL_LETTER_ID } from './ending-props.js';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261202-startup';
-import { createPropHud } from './prop-hud.js?v=20261202-editor-pickup';
+import { createPropHud } from './prop-hud.js?v=20261203-locks';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
 import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261202-grain-vortices';
@@ -41,6 +42,7 @@ import { createSchoolRace, createSchoolRaceArtwork, isPlacedRaceRunner, SCHOOL_R
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world');
+const sceneMusic = createSceneMusic();
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -136,23 +138,29 @@ let finaleTime = 0;
 let resultPhase = 'waiting';
 let resultRun = 0;
 let resultRetry;
+let dismissResults;
 
 function openResults() {
   const run = resultRun;
   resultPhase = 'loading';
   resultRetry?.remove();
   resultRetry = null;
-  import('./ending-ui.js').then(({ showEndingResults }) => {
+  import('./ending-ui.js?v=20261203-soundtrack').then(async ({ showEndingResults }) => {
     if (run !== resultRun || !finished) return;
     // At full overview the orthographic camera centers the ring at the viewport midpoint.
     // Leave the innermost 13 world units of the painted roads outside the dialog.
     const ringPercent = 100 * (WORLD.ringRadius - 13) / Math.min(camera.right, camera.top);
     $('game').style.setProperty('--ending-ring-size', `min(${ringPercent}vw, ${ringPercent}dvh)`);
-    showEndingResults({ ...getEndingResults(), onClose: restart });
+    const dismiss = showEndingResults({ ...getEndingResults(), audio: false, onClose: restart });
+    dismissResults = dismiss;
+    await dismiss.ready;
+    if (run !== resultRun || !finished) return;
     $('game').classList.add('ending-ring-open');
     resultPhase = 'open';
   }).catch(() => {
     if (run !== resultRun || !finished) return;
+    dismissResults?.(false);
+    dismissResults = null;
     resultPhase = 'retry';
     resultRetry = document.createElement('button');
     resultRetry.className = 'ending-retry';
@@ -401,6 +409,8 @@ function disembark(position) {
 }
 
 function restart() {
+  dismissResults?.(false);
+  dismissResults = null;
   $('game').classList.remove('ending-ring-open');
   setControlsExpanded(false);
   resultRun++;
@@ -432,11 +442,16 @@ const movementKeys = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'];
 const playKeys = [...movementKeys, 'Space', 'KeyE'];
 const isEditingField = event => event.target.closest?.('input, select, textarea, [contenteditable]');
 const isTyping = event => event.target.closest?.('input:not([type]), input[type=text], input[type=password], textarea, [contenteditable]');
+function unlockAudio() {
+  void feedback.unlock();
+  void sceneMusic.unlock();
+}
 window.addEventListener('keydown', (event) => {
   // Resume audio before fullscreen can consume the same input gesture.
-  if (!interactionModalOpen() && event.isTrusted && !event.repeat && !isEditingField(event) && playKeys.includes(event.code)) void feedback.unlock();
+  if (entryState === 'playing' && !interactionModalOpen() && event.isTrusted && !event.repeat &&
+    !isEditingField(event) && (playKeys.includes(event.code) || event.code === 'KeyV')) unlockAudio();
 }, { capture: true });
-canvas.addEventListener('pointerdown', () => { void feedback.unlock(); });
+canvas.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', (event) => {
   if (entryState !== 'playing' || interactionModalOpen() || event.altKey || event.ctrlKey || event.metaKey) return;
   if (finished && event.code !== 'KeyR') return;
@@ -566,7 +581,7 @@ if (showEntry) {
     entry.hidden = true;
     setControlsExpanded(false);
     controlsHud.hidden = true;
-    void feedback.unlock();
+    unlockAudio();
     canvas.tabIndex = 0;
     focusGame();
     requestOverview(false, 2.8);
@@ -585,6 +600,8 @@ function frame(now) {
   const nextLight = (lightScene + 1) % glowPalette.length;
   const blend = lightTransition
     ? THREE.MathUtils.smoothstep(lightPosition, lightTransition.start, lightTransition.end) : 0;
+  sceneMusic.update({ sceneIndex: lightScene, mixToNext: lightScene === 5 ? 0 : blend,
+    finished, paused: document.hidden, ducked: communityMusic.active });
   const glowStrength = THREE.MathUtils.lerp(glowIntensity[lightScene], glowIntensity[nextLight], blend);
   glowColor.copy(glowPalette[lightScene]).lerp(glowPalette[nextLight], blend);
   feedback.setGlowColor(glowColor);
@@ -793,6 +810,7 @@ function frame(now) {
     elapsed: player.elapsed, vx: player.vx, vy: player.vy, frameDelta: delta, painterly: painterly.paintEnabled,
     overview: overviewRequested, overviewBlend, finishGrowth, weather, fallingSand, entryState,
     ending: { phase: resultPhase, ...getEndingResults() },
+    music: sceneMusic.diagnostics,
     falling: player.falling, fallLocked: cameraPose.fallLocked, cameraLift: cameraPose.lift,
     respawns: player.respawnId, respawnScene: player.respawnScene + 1,
     fullscreen: Boolean(document.fullscreenElement),

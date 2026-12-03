@@ -1,3 +1,5 @@
+import { setFairgroundOrganLevel } from '../../scene-music.js?v=20261203-bgm';
+
 // A small, original waltz played by a simulated fairground organ.
 const lead = [69, 74, 77, 76, 72, 69, 70, 74, 77, 81, 79, 76,
   74, 77, 81, 82, 81, 77, 76, 73, 69, 74, 69, 65];
@@ -47,12 +49,16 @@ export function createOrgan(doc) {
   }
 
   function update(gain) {
-    if (!audio || audio.state !== 'running') return;
+    if (!audio || audio.state !== 'running') {
+      setFairgroundOrganLevel(0);
+      return;
+    }
     const now = audio.currentTime;
     gain = doc.hidden ? 0 : gain;
     if (Math.abs(gain - volume) > 0.002 || gain === 0 && volume !== 0) {
       volume = gain;
-      master.gain.setTargetAtTime(gain * 0.24, now, 0.08);
+      setFairgroundOrganLevel(gain);
+      master.gain.setTargetAtTime(gain * 0.24, now, 0.15);
     }
     if (gain < 0.002) {
       next = 0;
@@ -81,6 +87,7 @@ export function createOrgan(doc) {
     doc.removeEventListener('pointerdown', unlock, true);
     doc.removeEventListener('keydown', unlock, true);
     doc.removeEventListener('visibilitychange', suspendHidden);
+    setFairgroundOrganLevel(0);
     if (audio) audio.close().catch(() => {});
   } };
 }

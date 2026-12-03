@@ -1,6 +1,6 @@
 import {PANELS} from '../../scenes.js?v=20261127e';
 import {createGardenInvitation} from './state.js';
-import {npcDialog} from './dialog.js';
+import {npcDialog} from './dialog.js?v=20261203-locks';
 import {createNpcActor,nearNpc,floorAt} from './art.js';
 
 export const TRAVELER_ID='862108fb-43bc-4f57-9b14-75c3dd1a8bec';

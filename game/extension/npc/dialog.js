@@ -1,3 +1,5 @@
+import { closedLockIcon } from '../../lock-icon.js';
+
 const stylesheet=new URL('./npc.css',import.meta.url).href;
 
 export function npcDialog(h,{theme,title,text,choices,onCancel=()=>{}}){
@@ -11,7 +13,7 @@ export function npcDialog(h,{theme,title,text,choices,onCancel=()=>{}}){
   const name=doc.createElement('strong');name.className='npc-conversation-name';name.textContent=title;
   const line=doc.createElement('p');line.textContent=text;
   const actions=doc.createElement('div');actions.className='npc-conversation-actions';
-  const exit=doc.createElement('button');exit.type='button';exit.className='npc-conversation-close';exit.textContent='×';exit.setAttribute('aria-label','关闭对话');
+  const exit=doc.createElement('button');exit.type='button';exit.className='npc-conversation-close';exit.innerHTML=closedLockIcon;exit.setAttribute('aria-label','关闭对话');
   panel.append(name,line,actions,exit);shade.append(panel);h.root.append(shade);
   let closed=false;
   const siblings=[...h.root.children].filter(node=>node!==shade&&!node.inert);

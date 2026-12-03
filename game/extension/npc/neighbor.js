@@ -1,5 +1,5 @@
 import {createTeaVisit} from './state.js';
-import {npcDialog} from './dialog.js';
+import {npcDialog} from './dialog.js?v=20261203-locks';
 import {createNpcActor,nearNpc} from './art.js';
 
 export const NEIGHBOR_ID='26aa4546-3664-47e6-b14c-db725d41090b';

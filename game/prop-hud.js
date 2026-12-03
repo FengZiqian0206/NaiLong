@@ -1,4 +1,5 @@
 import { createPickupFlight } from './pickup-flight.js?v=20261201-ribbons';
+import { closedLockIcon } from './lock-icon.js';
 
 export function createPropHud(root) {
   const doc = root.ownerDocument;
@@ -87,7 +88,7 @@ export function createPropHud(root) {
           prompt.setAttribute('aria-label', orbit ? 'A rotates counterclockwise. D rotates clockwise. E exits.'
             : 'A moves back. D moves forward. E exits.');
         } else {
-          prompt.textContent = blocked ? 'X' : 'E';
+          prompt.innerHTML = blocked ? closedLockIcon : 'E';
           prompt.setAttribute('aria-label', blocked ? 'Required item missing' : 'Press E to interact');
         }
       }

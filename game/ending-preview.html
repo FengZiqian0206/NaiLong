@@ -47,14 +47,24 @@
 <body>
   <main id="game"></main>
   <script type="module">
-    import { showEndingResults } from './ending-ui.js';
-    showEndingResults({
+    import { showEndingResults } from './ending-ui.js?v=20261203-soundtrack';
+    import { createSceneMusic } from './scene-music.js?v=20261203-bgm';
+    if (new URLSearchParams(location.search).get('audio') !== 'off') {
+      const music = createSceneMusic();
+      music.update({ sceneIndex: 5, finished: true });
+      const unlock = () => { void music.unlock(); };
+      document.addEventListener('pointerdown', unlock, true);
+      document.addEventListener('keydown', unlock, true);
+    }
+    const dismiss = showEndingResults({
       scores: {
         exploration: 20, narrative: 10, challenge: 5, collection: 15,
         brotherhood: 20, competition: 20 / 3, sensation: 15, leisure: 10,
       },
       winners: ['exploration', 'brotherhood'],
+      audio: false,
     });
+    await dismiss.ready;
   </script>
 </body>
 </html>

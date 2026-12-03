@@ -3,15 +3,15 @@ import { PANELS, worldAt, setCustomColliders, SPAWN } from '../scenes.js?v=20261
 import { WORLD } from '../world.js?v=20261123b';
 import { markEndingMilestone } from '../ending-score.js';
 import { createMirrors } from './mirrors/index.js?v=20261202-editor-grain';
-import { createCircus } from './circus/index.js?v=20261202-scene-prop-release';
+import { createCircus } from './circus/index.js?v=20261203-bgm';
 import { createLake } from './lake/lake.js?v=20261202-editor-grain';
 import { createKart } from './race/kart.js';
 import { createDistrict } from './district/district.js?v=20261202-editor-grain';
 import { createProximityGlow } from './proximity.js';
-import { createGarden } from './garden/index.js?v=20261203-ending';
+import { createGarden } from './garden/index.js?v=20261203-locks';
 import { createReflectionBridge } from './garden/reflection-bridge.js?v=20261203-ending';
-import { createNeighborTea } from './npc/neighbor.js';
-import { createGardenInvitationRun } from './npc/traveler.js';
+import { createNeighborTea } from './npc/neighbor.js?v=20261203-locks';
+import { createGardenInvitationRun } from './npc/traveler.js?v=20261203-locks';
 
 const endingMilestones = new Map([
   ['park.mirror.secret-door', 'door2'],
