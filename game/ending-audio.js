@@ -128,15 +128,9 @@ async function renderPiece(piece) {
   return { rendered, end: loopSamples / sampleRate };
 }
 
-let context, current, youtubeAPI;
+let context, current;
 const cached = new Map();
 const localThemeGain = .24;
-const videoThemeVolume = 19;
-
-function updateLocalVolume(session, audible) {
-  session.localAudible = audible;
-  if (session.gain) session.gain.gain.value = audible ? localThemeGain : 0;
-}
 
 async function playLocal(session, key) {
   const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
@@ -156,109 +150,12 @@ async function playLocal(session, key) {
   const gain = context.createGain();
   session.source = source;
   session.gain = gain;
-  updateLocalVolume(session, session.localAudible);
+  gain.gain.value = localThemeGain;
   source.buffer = rendered;
   source.loop = true;
   source.loopEnd = end;
   source.connect(gain).connect(context.destination);
   source.start();
-}
-
-function loadYouTube() {
-  if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (youtubeAPI) return youtubeAPI;
-  youtubeAPI = new Promise((resolve, reject) => {
-    const previous = window.onYouTubeIframeAPIReady;
-    const script = document.createElement('script');
-    const timeout = window.setTimeout(() => finish(false), 12000);
-    function finish(ok) {
-      window.clearTimeout(timeout);
-      if (window.onYouTubeIframeAPIReady === ready) window.onYouTubeIframeAPIReady = previous;
-      if (ok) resolve(window.YT);
-      else { script.remove(); reject(new Error('YouTube player unavailable')); }
-    }
-    function ready() {
-      finish(Boolean(window.YT?.Player));
-      if (typeof previous === 'function') previous();
-    }
-    window.onYouTubeIframeAPIReady = ready;
-    script.src = 'https://www.youtube.com/iframe_api';
-    script.onerror = () => finish(false);
-    document.head.append(script);
-  }).catch(error => { youtubeAPI = null; throw error; });
-  return youtubeAPI;
-}
-
-const chorus = { videoId: 'RgKAFK5djSk', startSeconds: 173, endSeconds: 201 };
-
-function removePlayer(session) {
-  clearTimeout(session.playerTimer);
-  session.observer?.disconnect();
-  session.player?.destroy();
-  session.player = null;
-  if (session.mount) {
-    session.mount.replaceChildren();
-    session.mount.hidden = true;
-  }
-}
-
-async function playCompanionVideo(session) {
-  const { mount } = session;
-  if (!mount || !navigator.onLine || !/^https?:$/.test(location.protocol)) return;
-  const YT = await loadYouTube();
-  if (session !== current || !mount.isConnected) return;
-  const host = document.createElement('div');
-  mount.hidden = false;
-  if (mount.getBoundingClientRect().width < 200) { mount.hidden = true; return; }
-  mount.append(host);
-  function fallback() {
-    if (session !== current) return;
-    removePlayer(session);
-    updateLocalVolume(session, true);
-  }
-  function watchdog() {
-    clearTimeout(session.playerTimer);
-    session.playerTimer = setTimeout(fallback, 7000);
-  }
-  watchdog();
-  session.player = new YT.Player(host, {
-    width: '100%', height: 201, videoId: chorus.videoId,
-    playerVars: { playsinline: 1, origin: location.origin, start: chorus.startSeconds, end: chorus.endSeconds },
-    events: {
-      onError: fallback,
-      onAutoplayBlocked() {
-        if (session !== current || !session.player) return;
-        clearTimeout(session.playerTimer);
-        // Keep YouTube's own play button available for a fresh user gesture.
-        updateLocalVolume(session, true);
-      },
-      onReady({ target }) {
-        if (session !== current || target !== session.player) return;
-        clearTimeout(session.playerTimer);
-        target.getIframe().title = 'See You Again · Wiz Khalifa ft. Charlie Puth';
-        target.setVolume(videoThemeVolume);
-        // A below-the-fold player waits until at least half of it is visible.
-        session.observer = new IntersectionObserver(entries => {
-          if (!entries.some(entry => entry.intersectionRatio >= .5) || session !== current) return;
-          session.observer.disconnect();
-          updateLocalVolume(session, false);
-          watchdog();
-          target.playVideo();
-        }, { threshold: .5 });
-        session.observer.observe(target.getIframe());
-      },
-      onStateChange({ data, target }) {
-        if (session !== current || target !== session.player) return;
-        if (data === YT.PlayerState.PLAYING || data === YT.PlayerState.PAUSED) {
-          clearTimeout(session.playerTimer);
-          session.observer?.disconnect();
-          updateLocalVolume(session, false);
-        } else if (data === YT.PlayerState.ENDED) {
-          target.loadVideoById(chorus);
-        }
-      },
-    },
-  });
 }
 
 export function stopEndingTheme() {
@@ -268,21 +165,15 @@ export function stopEndingTheme() {
   session.source?.stop();
   session.source?.disconnect();
   session.gain?.disconnect();
-  removePlayer(session);
   window.removeEventListener('pagehide', stopEndingTheme);
 }
 
-export function playEndingTheme(key, playerMount) {
+export function playEndingTheme(key) {
   stopEndingTheme();
   if (!Object.hasOwn(pieces, key)) return;
-  const session = { mount: playerMount, localAudible: true };
+  const session = {};
   current = session;
   window.addEventListener('pagehide', stopEndingTheme, { once: true });
   // Start from the detail click to retain the browser's audio activation.
   void playLocal(session, key).catch(() => {});
-  if (key === 'brotherhood') {
-    void playCompanionVideo(session).catch(() => {
-      if (current === session) { removePlayer(session); updateLocalVolume(session, true); }
-    });
-  }
 }

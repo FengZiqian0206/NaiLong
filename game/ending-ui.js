@@ -156,7 +156,7 @@ export function showEndingResults({ scores, winners, onClose }) {
   selectHero(selected);
 
   function startDetailMusic() {
-    if (currentDetail && soundOn && !document.hidden) playEndingTheme(currentDetail, overlay.querySelector('[data-ending-music-player]'));
+    if (currentDetail && soundOn && !document.hidden) playEndingTheme(currentDetail);
   }
 
   function closeOverlay() {
@@ -200,7 +200,7 @@ export function showEndingResults({ scores, winners, onClose }) {
       <div class="ending-detail-copy"><div class="ending-detail-label"><span aria-hidden="true">✧</span> ${type.label}</div>
         <h2 id="ending-popup-title" tabindex="-1"><span lang="zh-Hans">你是${type.zh}</span><i lang="en">${type.sentence}</i></h2>
         <div class="ending-detail-rule" aria-hidden="true"></div><p lang="zh-Hans">${type.story}</p><p lang="en">${type.translation}</p>
-      </div><div class="ending-detail-media"><img class="ending-meme" src="${asset('memes', key)}" alt="${type.meme}"><div data-ending-music-player hidden></div></div>
+      </div><div class="ending-detail-media"><img class="ending-meme" src="${asset('memes', key)}" alt="${type.meme}"></div>
       <div class="ending-detail-actions">${viaGallery ? '<button class="ending-action" type="button" data-back><span aria-hidden="true">‹</span><span lang="zh-Hans">返回图鉴</span><i lang="en">Back to gallery</i></button>' : ''}<button class="ending-action" type="button" data-sound></button></div>
     </article>`;
     soundLabel();

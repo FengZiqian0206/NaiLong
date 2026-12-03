@@ -297,8 +297,6 @@
 .ending-detail-copy p[lang='en'] { margin-top: 9px; font: italic 17px/1.45 var(--serif); color: #5c485e; }
 .ending-detail-media { display: grid; justify-items: center; min-width: 0; gap: 8px; }
 .ending-detail-media > * { max-width: 100%; }
-.ending-detail-media [data-ending-music-player] { width: 100%; }
-.ending-detail-media iframe { display: block; width: 100%; border: 0; }
 .ending-meme { display: block; width: auto; height: auto; max-height: min(35vh, 300px); object-fit: contain; padding: 4px; border: 1px solid #c89b66; border-radius: 8px; background: #fff8eb; box-shadow: 0 4px 12px #71445c25; }
 .ending-detail-actions { grid-column: 1/-1; }
 .ending-detail-actions .ending-action { padding: 7px 13px; }
