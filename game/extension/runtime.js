@@ -69,7 +69,7 @@ function paintLayer(scene, panel, bounds) {
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.setIndex(indices);
   const mat=new THREE.MeshBasicMaterial({
-    map,transparent:true,side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false,depthTest:!bounds.effect,toneMapped:false,
+    map,transparent:true,side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false,depthTest:bounds.depthTest ?? !bounds.effect,toneMapped:false,
   });
   const mesh=new THREE.Mesh(geo,mat);
   // The shoreline belongs to the background sampled by the rising particles.

@@ -1,7 +1,7 @@
 import { scenePropAssets } from './extension/scene-props.js';
 import { placements as parkProps } from './extension/park-placements.js';
 import { placements as districtProps } from './extension/district/placements.js';
-import {createReview} from './extension/runtime.js?v=20261203-npc-visits';
+import {createReview} from './extension/runtime.js?v=20261203-npc-full-sprites';
 import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.js?v=20261203-ending';
 import { getEndingResults, markEndingMilestone, resetEndingScore } from './ending-score.js';
 import * as THREE from '../vendor/three.module.min.js';
