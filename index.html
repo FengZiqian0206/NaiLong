@@ -7,7 +7,7 @@
   <meta name="description" content="Explore six scenes around a circular world in this Three.js gravity platformer.">
   <title>The Unnamed Realm · Ring Wander</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23d76545'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./game/style.css?v=20261203-ring-map">
+  <link rel="stylesheet" href="./game/style.css?v=20261203-controls">
   <link rel="stylesheet" href="./game/extension/review.css">
   <script type="importmap">{"imports":{"./game/assets/levels.json?v=20261127c":"./game/assets/levels.json?v=20261130-rooms"}}</script>
 </head>
@@ -25,7 +25,39 @@
         </div>
       </aside>
     </div>
-    <footer><div class="instructions"><span><kbd>A</kbd><kbd>D</kbd> 移动 / Move</span><span><kbd>SPACE</kbd> 跳跃、二段跳 / Jump, double jump</span><span><kbd>E</kbd> 脉冲、交互 / Pulse, interact</span><span><kbd>V</kbd> 全景 / Ring view</span><span><kbd>R</kbd> 重开 / Restart</span><button id="fullscreen" type="button" aria-label="全屏 / Enter fullscreen" aria-pressed="false" title="F 全屏，Esc 退出 / F for fullscreen, Esc to exit"><kbd>ESC / F</kbd><span>全屏 / <span data-fullscreen-label>Fullscreen</span></span></button></div></footer>
+    <footer id="controls-hud" class="controls-hud">
+      <button id="controls-toggle" class="controls-toggle" type="button" aria-expanded="false" aria-controls="controls-panel">
+        <span class="controls-icon" aria-hidden="true"></span>
+        <span lang="zh">按键</span><span lang="en">Controls</span>
+        <span class="controls-chevron" aria-hidden="true"></span>
+      </button>
+      <section id="controls-panel" class="controls-panel" aria-label="游戏按键 / Game controls" hidden>
+        <div class="controls-row">
+          <span class="controls-keys"><kbd>A</kbd><kbd>D</kbd></span>
+          <span class="controls-labels"><span lang="zh">移动</span><span lang="en">Move</span></span>
+        </div>
+        <div class="controls-row">
+          <span class="controls-keys"><kbd>SPACE</kbd></span>
+          <span class="controls-labels"><span lang="zh">跳跃、二段跳</span><span lang="en">Jump, double jump</span></span>
+        </div>
+        <div class="controls-row">
+          <span class="controls-keys"><kbd>E</kbd></span>
+          <span class="controls-labels"><span lang="zh">脉冲、交互</span><span lang="en">Pulse, interact</span></span>
+        </div>
+        <div class="controls-row">
+          <span class="controls-keys"><kbd>V</kbd></span>
+          <span class="controls-labels"><span lang="zh">全景</span><span lang="en">Ring view</span></span>
+        </div>
+        <div class="controls-row">
+          <span class="controls-keys"><kbd>R</kbd></span>
+          <span class="controls-labels"><span lang="zh">重开</span><span lang="en">Restart</span></span>
+        </div>
+        <button id="fullscreen" class="controls-row" type="button" aria-label="全屏 / Enter fullscreen" aria-pressed="false" title="F 全屏，Esc 退出 / F for fullscreen, Esc to exit">
+          <span class="controls-keys"><kbd>ESC</kbd><kbd>F</kbd></span>
+          <span class="controls-labels"><span lang="zh">全屏</span><span lang="en" data-fullscreen-label>Fullscreen</span></span>
+        </button>
+      </section>
+    </footer>
     <p id="school-book-status" class="school-book-status" role="status" hidden></p>
     <p id="school-race-countdown" class="school-race-countdown" role="status" aria-label="起跑倒计时 / Race countdown" hidden></p>
     <div id="loading" class="loading">
@@ -33,6 +65,6 @@
       <button id="enter-ring" type="button" hidden><span lang="zh">点击任意位置进入</span><span>Click anywhere to enter</span></button>
     </div>
   </main>
-  <script type="module" src="./game/main.js?v=20261203-ring-map"></script>
+  <script type="module" src="./game/main.js?v=20261203-controls"></script>
 </body>
 </html>

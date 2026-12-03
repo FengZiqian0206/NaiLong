@@ -92,10 +92,22 @@ const reviewStart=Number(parameters.get('review'));
 const previewRoom = reviewStart === 3 || reviewStart === 4;
 const showEntry = !previewRoom && (!debug || parameters.has('intro'));
 let entryState = showEntry ? 'loading' : 'playing';
-const instructions = document.querySelector('footer');
+const controlsHud = $('controls-hud');
+const controlsToggle = $('controls-toggle'), controlsPanel = $('controls-panel');
+
+function setControlsExpanded(expanded) {
+  controlsPanel.hidden = !expanded;
+  controlsToggle.setAttribute('aria-expanded', String(expanded));
+}
+
+controlsToggle.addEventListener('click', event => {
+  setControlsExpanded(controlsPanel.hidden);
+  if (event.detail) canvas.focus({ preventScroll: true });
+});
+
 if (showEntry) {
   canvas.tabIndex = -1;
-  instructions.inert = true;
+  controlsHud.hidden = controlsHud.inert = true;
 }
 
 function placeAtBedside() {
@@ -390,6 +402,7 @@ function disembark(position) {
 
 function restart() {
   $('game').classList.remove('ending-ring-open');
+  setControlsExpanded(false);
   resultRun++;
   resultPhase = 'waiting';
   resultRetry?.remove();
@@ -541,6 +554,8 @@ if (showEntry) {
   requestAnimationFrame(() => {
     $('loading-status').hidden = true;
     $('enter-ring').hidden = false;
+    controlsHud.hidden = false;
+    setControlsExpanded(true);
     $('game').classList.add('ring-entry-ready');
     entryState = 'ready';
   });
@@ -549,6 +564,8 @@ if (showEntry) {
     entryState = 'approach';
     $('game').classList.remove('ring-entry-ready');
     entry.hidden = true;
+    setControlsExpanded(false);
+    controlsHud.hidden = true;
     void feedback.unlock();
     canvas.tabIndex = 0;
     focusGame();
@@ -642,7 +659,7 @@ function frame(now) {
     : Math.max(0, overviewBlend - delta / overviewDuration);
   if (entryState === 'approach' && overviewBlend === 0) {
     entryState = 'playing';
-    instructions.inert = false;
+    controlsHud.hidden = controlsHud.inert = false;
   }
   const framed = frameWholeRing(localFrame, localWidth, localViewHeight, overviewBlend, overviewAngle);
   const { viewWidth, viewHeight } = framed;
