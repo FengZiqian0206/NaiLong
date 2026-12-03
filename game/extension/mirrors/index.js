@@ -63,6 +63,7 @@ export function createMirrors(h) {
   const aperture=h.layer({x:293,y:439,width:59,height:82,z:.05});
   const beam=h.layer({x:380,y:265,width:360,height:240,z:.15});
   const sky=h.layer({x:1090,y:14,width:950,height:445,z:.31,effect:true});
+  const keyImage=loadImage('key',()=>{ lightDirty=true; });
   const doorImage=loadImage('door',()=>{doorDirty=true;});
   let angle, aiming, charge, ready, collected, opened, clock, lightClock, lightDirty;
   let doorProgress,doorDirty,shots,shotClock,skyClock,bursts,flights;
@@ -85,8 +86,9 @@ export function createMirrors(h) {
   }
   h.bind('park-mirror', {});
   h.bind('park-door',{
-    state:()=>({visible:!opened && exposed()}),
+    state:()=>({visible:!opened && exposed(),blocked:!collected}),
     interact() {
+      if (!collected || opened || !exposed()) return;
       opened=true; doorDirty=true;
       h.complete('park.mirror.secret-door');
       h.say('你推开了镜后的小门。门里透出一束暖光。','You open the door behind the glass. Warm light spills out.');
@@ -169,12 +171,17 @@ export function createMirrors(h) {
     const kx=key.cx,ky=key.cy-(ready ? keyBob(clock):0);
     const alignment=Math.atan2(ky-y,kx-x);
     const delta=Math.atan2(Math.sin(angle-alignment),Math.cos(angle-alignment));
+    const size=Math.hypot(kx-x,ky-y);
+    // Match the painted beam's half-width at its far end, plus the key silhouette.
+    const reach = 19 + Math.min(key.width,key.height)*.25;
+    const overlap = Math.cos(delta)>0 ? clamp(1-Math.abs(Math.sin(delta))*size/reach,0,1) : 0;
+    const glint = !ready && !collected ? overlap : 0;
+    if(glint>0) lightDirty=true;
     const previous=charge;
     if(!ready && !collected) {
       charge=Math.abs(delta)<=.075?Math.min(1.5,charge+dt):0;
       if(charge>=1.5){ready=true;h.say('镜中有什么闪了一下。','Something glints in the mirror.');}
     }
-    const size=Math.hypot(kx-x,ky-y);
     if(previous!==charge || Math.abs(x-previousLampX)>.03 || Math.abs(y-previousLampY)>.03 ||
       Math.abs(kx-previousKeyX)>.03 || Math.abs(ky-previousKeyY)>.03)lightDirty=true;
     if(!lightDirty || lightClock<1/30) return;
@@ -186,6 +193,19 @@ export function createMirrors(h) {
     const c=beam.ctx,cw=beam.canvas.width,ch=beam.canvas.height;
     c.clearRect(0,0,cw,ch);c.save();c.scale(cw/width,ch/height);c.translate(-left,-top);
     drawRay(c,[x,y],angle,Math.max(1,size),aiming?1:.68);
+    if(glint>0 && !ready && keyImage.naturalWidth) {
+      c.save();
+      const pulse=.5+.5*Math.cos(clock*8);
+      c.globalAlpha=glint*(.43+.38*pulse);
+      c.drawImage(keyImage,kx-key.width/2,ky-key.height/2,key.width,key.height);
+      c.translate(kx-key.width*.09,ky-key.height*.19);
+      const r=Math.min(key.width,key.height)*(.065+.05*pulse);
+      c.fillStyle='#fff6cb';
+      c.beginPath(); c.moveTo(0,-r); c.lineTo(r*.2,-r*.2);
+      c.lineTo(r,0); c.lineTo(r*.2,r*.2); c.lineTo(0,r);
+      c.lineTo(-r*.2,r*.2); c.lineTo(-r,0); c.lineTo(-r*.2,-r*.2);
+      c.closePath(); c.fill(); c.restore();
+    }
     if(!collected && charge>0) {
       const g=c.createRadialGradient(kx,ky,0,kx,ky,31);
       g.addColorStop(0,'#ffe9aa88'); g.addColorStop(.35,'#ffbe7a60'); g.addColorStop(1,'#ffa47600');
@@ -200,6 +220,9 @@ export function createMirrors(h) {
     if(door){doorCenterX=door.cx;doorCenterY=door.cy;}
     reflection.visible(!!mirror && mirror.visible!==false);
     if(mirror)reflection.setBounds(mirror.x+mirror.width/198,mirror.y+mirror.height*282/277,mirror.width,mirror.height*122/277);
+    if (door && !collected && exposed() && h.isFocused('park-door')) {
+      h.status('需要镜中的金钥匙才能开门。 / Find the golden key in the mirror to open this door.');
+    }
     const doorShown=opened && door && exposed();
     aperture.visible(!!doorShown);
     if(doorShown){
