@@ -181,7 +181,7 @@ export function createReview({scene,root,canvas,camera,player,keys,clearInput,sn
   function host(index,id) {
     const panel=PANELS[index];
     return {root,ceiling:engage,bind:props.bind,object:props.object,moveTrack:props.moveTrack,
-      isRiding:key=>props.ridingId===key,cancelRide:()=>props.exitRide(),enabled:()=>locate(panel).active,player:()=>locate(panel),
+      isFocused:key=>props.activeId===key,isRiding:key=>props.ridingId===key,cancelRide:()=>props.exitRide(),enabled:()=>locate(panel).active,player:()=>locate(panel),
       input:()=>({move:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),e:keys.has('KeyE')}),
       layer:bounds=>paintLayer(scene,panel,bounds),
       screenPoint(x,y){
