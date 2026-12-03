@@ -132,7 +132,12 @@ function openResults() {
   resultRetry = null;
   import('./ending-ui.js').then(({ showEndingResults }) => {
     if (run !== resultRun || !finished) return;
+    // At full overview the orthographic camera centers the ring at the viewport midpoint.
+    // Leave the innermost 13 world units of the painted roads outside the dialog.
+    const ringPercent = 100 * (WORLD.ringRadius - 13) / Math.min(camera.right, camera.top);
+    $('game').style.setProperty('--ending-ring-size', `min(${ringPercent}vw, ${ringPercent}dvh)`);
     showEndingResults({ ...getEndingResults(), onClose: restart });
+    $('game').classList.add('ending-ring-open');
     resultPhase = 'open';
   }).catch(() => {
     if (run !== resultRun || !finished) return;
@@ -384,6 +389,7 @@ function disembark(position) {
 }
 
 function restart() {
+  $('game').classList.remove('ending-ring-open');
   resultRun++;
   resultPhase = 'waiting';
   resultRetry?.remove();
@@ -551,9 +557,8 @@ if (showEntry) {
 } else entry.hidden = true;
 
 function frame(now) {
-  if (resultPhase === 'open') {
-    // The result sheet covers the world. Resume 3D rendering on replay.
-    last = now;
+  // Keep the world visible and moving behind the modal without competing with its controls.
+  if (resultPhase === 'open' && now - last < 1000 / 24) {
     requestAnimationFrame(frame);
     return;
   }
@@ -649,7 +654,7 @@ function frame(now) {
   const finishGrowth = finaleTime / growthSeconds;
   const timeSeconds = now * .001;
   spaceWarp.update(timeSeconds);
-  finishThreads.update(finishGrowth);
+  finishThreads.update(resultPhase === 'open' ? 0 : finishGrowth);
   pigmentFlow.pigmentTime.value = timeSeconds;
   updateRingWash(framed, THREE.MathUtils.smoothstep(finishGrowth, .82, 1));
   particlePulse.update(timeSeconds);
@@ -763,7 +768,7 @@ function frame(now) {
   updateRouteHud(now);
   renderer.info.reset();
   painterly.render(scene, camera, hero.visible ? hero.position : null, WORLD.radius);
-  if (finished && finishGrowth === 1 && resultPhase === 'waiting') openResults();
+  if (finished && overviewBlend === 1 && finishGrowth === 1 && resultPhase === 'waiting') openResults();
   if (debug) canvas.dataset.diagnostics = JSON.stringify({
     review: review.diagnostics(), x: player.x, y: player.y, grounded: player.grounded, groundId: player.groundId, jumps: player.jumps, airJumpUsed: player.airJumpUsed,
     progress: player.progress, paused, finished, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, points: renderer.info.render.points,

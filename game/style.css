@@ -163,3 +163,6 @@ footer{position:absolute;bottom:28px;left:38px;right:38px;font-size:11px;pointer
   color: #45304e;
   cursor: pointer;
 }
+
+/* The result dialog sits inside the world ring, with the gameplay HUD tucked away. */
+#game.ending-ring-open > :not(#world, dialog) { visibility: hidden; }

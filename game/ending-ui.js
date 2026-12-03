@@ -2,49 +2,49 @@ import { playEndingTheme, stopEndingTheme } from './ending-audio.js';
 
 const types = {
   exploration: {
-    label: 'Exploration', zh: '好奇的探索家', en: 'Curious Explorer', sentence: 'You are a Curious Explorer.',
+    label: 'Exploration', zhLabel: '探索', zh: '好奇的探索家', en: 'Curious Explorer', sentence: 'You are a Curious Explorer.',
     story: '未知总能吸引你。你喜欢自由探索，亲手发现藏在世界里的惊喜。',
     translation: 'You’re drawn to the unknown, finding joy in exploring freely and uncovering hidden surprises.',
     meme: '贝尔·格里尔斯观察手中的幼虫 / Bear Grylls holds up a grub',
   },
   narrative: {
-    label: 'Narrative', zh: '沉浸的梦想家', en: 'Imaginative Dreamer', sentence: 'You are an Imaginative Dreamer.',
+    label: 'Narrative', zhLabel: '叙事', zh: '沉浸的梦想家', en: 'Imaginative Dreamer', sentence: 'You are an Imaginative Dreamer.',
     story: '你容易被故事打动，喜欢走进角色的世界，让想象带你远行。',
     translation: 'Stories draw you in. You love stepping into characters’ lives and letting your imagination wander.',
     meme: '《堂吉诃德》书封 / Don Quixote book cover',
   },
   challenge: {
-    label: 'Challenge', zh: '坚定的挑战者', en: 'Determined Challenger', sentence: 'You are a Determined Challenger.',
+    label: 'Challenge', zhLabel: '挑战', zh: '坚定的挑战者', en: 'Determined Challenger', sentence: 'You are a Determined Challenger.',
     story: '挑战让你充满动力。你享受寻找方法，在一次次尝试中突破自己。',
     translation: 'Challenges motivate you. You enjoy finding solutions and pushing your limits with every attempt.',
     meme: '肯尼迪与登月火箭 / Kennedy and the Moon mission',
   },
   collection: {
-    label: 'Collection', zh: '目标明确的收藏家', en: 'Goal-Driven Collector', sentence: 'You are a Goal-Driven Collector.',
+    label: 'Collection', zhLabel: '收藏', zh: '目标明确的收藏家', en: 'Goal-Driven Collector', sentence: 'You are a Goal-Driven Collector.',
     story: '你喜欢看得见的进步，享受积累收获、补齐收藏和达成目标的满足。',
     translation: 'You love visible progress and the satisfaction of gathering rewards, completing collections, and reaching goals.',
     meme: '收藏者展示成排的杯子 / A collector shows off rows of cups',
   },
   brotherhood: {
-    label: 'Brotherhood', zh: '朋友的好帮手', en: 'Caring Companion', sentence: 'You are a Caring Companion.',
+    label: 'Brotherhood', zhLabel: '互助', zh: '朋友的好帮手', en: 'Caring Companion', sentence: 'You are a Caring Companion.',
     story: '你在意旅途中遇见的人，愿意伸出援手，也珍惜陪伴与联结。',
     translation: 'You care about those you meet, readily offering help and finding meaning in companionship.',
     meme: '《速度与激情》的伙伴并肩而立 / The Fast & Furious crew together',
   },
   competition: {
-    label: 'Competition', zh: '热情的竞争者', en: 'Spirited Competitor', sentence: 'You are a Spirited Competitor.',
+    label: 'Competition', zhLabel: '竞技', zh: '热情的竞争者', en: 'Spirited Competitor', sentence: 'You are a Spirited Competitor.',
     story: '竞争能点燃你的热情。你愿意登场较量，争取名次，让努力被看见。',
     translation: 'Competition sparks your energy. You welcome a contest and strive to earn your place and recognition.',
     meme: '车手们面对面准备较量 / Racers face off',
   },
   sensation: {
-    label: 'Sensation', zh: '活力的体验派', en: 'Seeker of Fresh Experiences', sentence: 'You are a Seeker of fresh experiences.',
+    label: 'Sensation', zhLabel: '体验', zh: '活力的体验派', en: 'Seeker of Fresh Experiences', sentence: 'You are a Seeker of fresh experiences.',
     story: '你追随刺激与新鲜感，享受动作、声音和光影带来的即时快乐。',
     translation: 'You’re drawn to excitement, enjoying the immediate rush of movement, sound, and light.',
     meme: '汤姆猫露出兴奋的笑容 / Tom grinning',
   },
   leisure: {
-    label: 'Leisure', zh: '悠然的生活家', en: 'Peaceful Soul', sentence: 'You are a Peaceful Soul.',
+    label: 'Leisure', zhLabel: '闲趣', zh: '悠然的生活家', en: 'Peaceful Soul', sentence: 'You are a Peaceful Soul.',
     story: '你珍惜自己的节奏，善于从照料、整理和简单日常中找到快乐。',
     translation: 'You value your own pace, finding joy in caring, tending, and life’s simple routines.',
     meme: 'C罗悠闲地喝饮料 / Ronaldo takes a drink',
@@ -60,6 +60,55 @@ const frame = `${edge}<span class="ending-compass ending-compass-north">${compas
 
 function formatScore(value) {
   return Number(value.toFixed(2)).toString();
+}
+
+// Reserve the center for the portrait. The inner octagon is zero and each
+// concentric step adds five points, up to the outer twenty-point octagon.
+function chartPoint(index, radius) {
+  const angle = Math.PI * (index / 4 - .5);
+  return [
+    Number((50 + Math.cos(angle) * radius).toFixed(3)),
+    Number((50 + Math.sin(angle) * radius).toFixed(3)),
+  ];
+}
+
+function scoreChart(scores) {
+  const inner = 20;
+  const outer = 35;
+  const axes = keys.map((key, index) => {
+    const score = Math.max(0, Math.min(20, Number(scores[key]) || 0));
+    return {
+      key, index, score,
+      start: chartPoint(index, inner),
+      end: chartPoint(index, outer),
+      point: chartPoint(index, inner + score / 20 * (outer - inner)),
+      label: chartPoint(index, 42),
+    };
+  });
+  const grid = [0, 5, 10, 15, 20].map(level => {
+    const radius = inner + level / 20 * (outer - inner);
+    return `<polygon class="ending-radar-grid" points="${axes.map(axis => chartPoint(axis.index, radius)).join(' ')}"/>`;
+  }).join('');
+  const spokes = axes.map(({ key, start, end }) =>
+    `<line class="ending-radar-spoke" data-axis="${key}" x1="${start[0]}" y1="${start[1]}" x2="${end[0]}" y2="${end[1]}"/>`
+  ).join('');
+  const outline = axes.map(axis => axis.point).join(' ');
+  const hole = axes.map(axis => axis.start).join(' ');
+  const stars = axes.map(({ key, point }) =>
+    `<path class="ending-radar-point" data-axis="${key}" transform="translate(${point.join(' ')})" d="M0 -1.15 Q.18 -.2 1.12 0 Q.18 .2 0 1.15 Q-.18 .2 -1.12 0 Q-.18 -.2 0 -1.15Z"/>`
+  ).join('');
+  const labels = axes.map(({ key, score, label }) => {
+    const type = types[key];
+    return `<button type="button" class="ending-axis ending-score-row" data-type="${key}" style="left:${label[0]}%;top:${label[1]}%" aria-haspopup="dialog" aria-label="${type.label}, ${formatScore(score)} / 20, ${type.zh}"><span class="ending-axis-zh" lang="zh-Hans">${type.zhLabel}</span><i lang="en">${type.label}</i></button>`;
+  }).join('');
+  return `<svg class="ending-radar" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+    <circle class="ending-radar-rim" cx="50" cy="50" r="48" fill="none" stroke="currentColor" stroke-width=".09" opacity=".5"/>
+    <circle class="ending-radar-ticks" cx="50" cy="50" r="47.35" pathLength="96" fill="none" stroke="currentColor" stroke-width=".6" stroke-dasharray=".05 .95" opacity=".5"/>
+    ${grid}${spokes}
+    <path class="ending-radar-field" fill-rule="evenodd" d="M${outline}Z M${hole}Z"/>
+    <polygon class="ending-radar-outline" points="${outline}"/>
+    ${stars}
+  </svg><div class="ending-scores">${labels}</div>`;
 }
 
 function portrait(key, className = '') {
@@ -99,29 +148,20 @@ export function showEndingResults({ scores, winners, onClose }) {
   const results = document.createElement('dialog');
   results.className = 'ending-results';
   results.setAttribute('aria-labelledby', 'ending-results-title');
-  const rows = keys.map(key => {
-    const value = Math.max(0, Math.min(20, Number(scores[key]) || 0));
-    const type = types[key];
-    return `<button type="button" class="ending-score-row" data-type="${key}" aria-haspopup="dialog" aria-label="${type.label}, ${formatScore(value)} / 20, ${type.zh}">
-      <span class="ending-ribbon"><span class="ending-ribbon-star" aria-hidden="true">✦</span><i>${type.label}</i></span>
-      <span class="ending-track" aria-hidden="true"><span class="ending-fill" style="width:${value * 5}%"></span></span>
-    </button>`;
-  }).join('');
-
-  results.innerHTML = `<section class="ending-paper ending-sheet">${frame}
+  const chart = scoreChart(scores);
+  results.innerHTML = `<section class="ending-sheet">${chart}
     <h1 id="ending-results-title" class="ending-sr" tabindex="-1">旅程结算 / Journey results</h1>
-    <div class="ending-columns"><div class="ending-id">
-      <div class="ending-portrait-stage"><div class="ending-orbit" aria-hidden="true"><b>✦</b><b>✦</b><b>✧</b><b>✧</b></div><div class="ending-hero"></div></div>
-      <div class="ending-rule" aria-hidden="true"><span>✦</span></div>
+    <div class="ending-id">
+      <div class="ending-hero"></div>
       <div class="ending-names" data-multiple="${hybrid}">
         ${hybrid ? '<button type="button" class="ending-cycle" data-cycle="-1" aria-controls="ending-type-title" aria-label="上一个并列类型 / Previous tied type"><span aria-hidden="true"></span></button>' : ''}
         ${leaders.length ? '<button type="button" id="ending-type-title" class="ending-title" aria-haspopup="dialog"><strong lang="zh-Hans"></strong><i lang="en"></i></button>' : '<div class="ending-title"><strong lang="zh-Hans">未定的旅人</strong><i lang="en">Unwritten Journey</i></div>'}
         ${hybrid ? '<button type="button" class="ending-cycle" data-cycle="1" aria-controls="ending-type-title" aria-label="下一个并列类型 / Next tied type"><span aria-hidden="true"></span></button>' : ''}
       </div>
       ${hybrid ? '<p class="ending-hybrid"><strong lang="zh-Hans">你是复合型玩家</strong><i lang="en">You’re a hybrid player.</i></p><span class="ending-sr" data-type-status aria-live="polite" aria-atomic="true"></span>' : ''}
-    </div><div class="ending-scores">${rows}</div></div>
     <div class="ending-actions"><button type="button" class="ending-action" data-gallery aria-haspopup="dialog"><span aria-hidden="true">✧</span><span lang="zh-Hans">猫咪图鉴</span><i lang="en">Cat gallery</i></button>
     ${onClose ? '<button type="button" class="ending-action ending-return" data-return><span lang="zh-Hans">再走一次</span><i lang="en">Play again</i></button>' : ''}</div>
+    </div>
   </section>`;
 
   const overlay = document.createElement('dialog');
@@ -135,6 +175,7 @@ export function showEndingResults({ scores, winners, onClose }) {
   const title = names.querySelector('#ending-type-title');
   const status = results.querySelector('[data-type-status]');
   const scoreRows = results.querySelectorAll('.ending-score-row');
+  const markers = results.querySelectorAll('[data-axis]');
   function selectHero(key) {
     selected = key;
     hero.innerHTML = key ? portrait(key) : compass;
@@ -144,6 +185,7 @@ export function showEndingResults({ scores, winners, onClose }) {
       title.querySelector('i').textContent = types[key].en;
     }
     if (status) status.textContent = `${types[key].zh} / ${types[key].en} (${leaders.indexOf(key) + 1}/${leaders.length})`;
+    for (const marker of markers) marker.toggleAttribute('data-active', marker.dataset.axis === key);
     for (const row of scoreRows) {
       if (row.dataset.type === key) row.setAttribute('aria-current', 'true');
       else row.removeAttribute('aria-current');

@@ -3,9 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7ebdd">
+  <meta name="theme-color" content="#202d3d">
   <title>结算预览 · The Unnamed Realm</title>
-  <style>body { margin: 0; background: #f7ebdd; }</style>
+  <style>
+    html, body, #game { margin: 0; width: 100%; height: 100%; }
+    body { overflow: hidden; background: #202d3d; }
+    #game {
+      --ending-ring-size: min(76.25vw, 76.25dvh);
+      --ring-scene: url('./assets/ending/ring-overview.webp');
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+    }
+    /* A still from the game's ring camera keeps the preview light. Preserve
+       its scale on the short axis while extending the sky at unusual ratios. */
+    #game::before, #game::after {
+      content: '';
+      position: absolute;
+      pointer-events: none;
+    }
+    #game::before {
+      inset: -32px;
+      background: var(--ring-scene) center / cover;
+      filter: blur(24px);
+      z-index: -2;
+    }
+    #game::after {
+      left: 50%; top: 50%;
+      width: min(150vw, 150dvh); height: min(100vw, 100dvh);
+      transform: translate(-50%, -50%);
+      background: var(--ring-scene) center / 100% 100%;
+      z-index: -1;
+    }
+    @media (min-aspect-ratio: 3/2) {
+      #game::after { mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent); }
+    }
+    @media (max-aspect-ratio: 1/1) {
+      #game { --ring-scene: url('./assets/ending/ring-overview-tall.webp'); }
+      #game::after { width: 100vw; height: 226.6667vw; }
+    }
+  </style>
 </head>
 <body>
   <main id="game"></main>
