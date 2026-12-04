@@ -133,7 +133,7 @@ function loadStyles() {
       link = document.createElement('link');
       link.id = 'ending-result-styles';
       link.rel = 'stylesheet';
-      link.href = new URL('./ending-ui.css?v=20261205', import.meta.url).href;
+      link.href = new URL('./ending-ui.css?v=20261205-close-controls', import.meta.url).href;
     }
     link.addEventListener('load', resolve, { once: true });
     link.addEventListener('error', () => reject(new Error('Could not load ending styles.')), { once: true });
@@ -280,12 +280,14 @@ export function showEndingResults({ scores, winners, onClose, audio = true }) {
     fromGallery = viaGallery;
     const type = types[key];
     overlay.innerHTML = `<article class="ending-paper ending-popup-paper ending-detail">${frame}
-      ${closeButton}
       <div class="ending-detail-copy"><div class="ending-detail-label"><span aria-hidden="true">✧</span> ${type.label}</div>
         <h2 id="ending-popup-title" tabindex="-1"><span lang="zh-Hans">你是${type.zh}</span><i lang="en">${type.sentence}</i></h2>
         <div class="ending-detail-rule" aria-hidden="true"></div><p lang="zh-Hans">${type.story}</p><p lang="en">${type.translation}</p>
       </div><div class="ending-detail-media"><img class="ending-meme" src="${asset('memes', key)}" alt="${type.meme}"></div>
-      <div class="ending-detail-actions">${viaGallery ? '<button class="ending-action" type="button" data-back><span aria-hidden="true">‹</span><span lang="zh-Hans">返回图鉴</span><i lang="en">Back to gallery</i></button>' : ''}${audio ? '<button class="ending-action" type="button" data-sound></button>' : ''}</div>
+      <div class="ending-detail-actions">
+        <button class="ending-action" type="button" data-back><span aria-hidden="true">‹</span><span lang="zh-Hans">${viaGallery ? '返回图鉴' : '返回结算'}</span><i lang="en">${viaGallery ? 'Back to gallery' : 'Back to results'}</i></button>
+        ${audio ? '<button class="ending-action" type="button" data-sound></button>' : ''}
+      </div>
     </article>`;
     if (audio) soundLabel();
     openOverlay('detail');
@@ -318,7 +320,7 @@ export function showEndingResults({ scores, winners, onClose, audio = true }) {
     }
     if (button.hasAttribute('data-dismiss')) closeOverlay();
     else if (button.dataset.card) showDetail(button.dataset.card, true);
-    else if (button.hasAttribute('data-back')) showGallery(currentDetail);
+    else if (button.hasAttribute('data-back')) back();
     else if (button.hasAttribute('data-sound')) {
       soundOn = !soundOn;
       try { localStorage.setItem(soundPreference, soundOn ? 'on' : 'off'); } catch { /* Sound still works with storage disabled. */ }
