@@ -1,6 +1,6 @@
 # The Unnamed Realm｜未名之境
 
-## Development Progress · November 2–December 2, 2026
+## Development Progress · November 2–December 5, 2026
 
 [Play the current build](https://fengziqian0206.github.io/NaiLong/) · [Project overview](README.md)
 
@@ -34,8 +34,18 @@ We added activities across the route. Players can restore a family photo and ret
 
 ### December 1–2 · Scoring Checks and Visual Polish
 
-We implemented and tested scoring for the Garden's reflection bridge and courtyard, including protection against repeated awards. The eight result descriptions are ready. The next step is to combine scores across the journey and show the matching type at the finish.
+We implemented and tested scoring for the Garden's reflection bridge and courtyard, including protection against repeated awards. We also prepared the eight player-type descriptions for the finale.
 
 We refined the painterly rendering, weather, and particle effects, added a bilingual opening and a panoramic finale, and improved startup by loading distant artwork later. All **59 automated checks** passed on the reviewed build, including traversal across all six worlds.
+
+### December 3 · Player Testing
+
+We watched players work through the game and noted where they got stuck or were unsure how to proceed. Some players read the X on a locked interaction as a prompt to press the X key.
+
+### December 3–5 · Playtest Revisions and Polish
+
+We replaced the X on locked interactions with a padlock to show that a required item or earlier step is still missing. We rebalanced difficulty across the six worlds and clarified confusing sections, including the entrance to the Garden’s light bridge. We added background music to all six worlds, with crossfades at transitions, and made dialogue, buttons, and interaction prompts more consistent across the game.
+
+At the finish, a constellation chart shows how players scored across the eight play styles, alongside their bilingual result. We adjusted the layout to keep the portrait, title, and buttons inside the chart’s inner frame. The Player Gallery lets players browse all eight types, and each profile now presents its bilingual text and illustration on a single card.
 
 [Gameplay recording](artifacts/gameplay.gif) · [Earlier engineering log](artifacts/game-progress.md)
