@@ -145,7 +145,7 @@ function openResults() {
   resultPhase = 'loading';
   resultRetry?.remove();
   resultRetry = null;
-  import('./ending-ui.js?v=20261204-school-ending').then(async ({ showEndingResults }) => {
+  import('./ending-ui.js?v=20261205-result-layout').then(async ({ showEndingResults }) => {
     if (run !== resultRun || !finished) return;
     // At full overview the orthographic camera centers the ring at the viewport midpoint.
     // Leave the innermost 13 world units of the painted roads outside the dialog.
