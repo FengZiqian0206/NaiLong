@@ -11,6 +11,7 @@ const ground = floorPoint(STUDENT_START).h - WORLD.radius;
 const spriteHeight = 2;
 const followingGap = 2.35;
 const doorReach = 2.35;
+const classroomFootInset = .16;
 const walkSpeed = 17;
 const clamp = THREE.MathUtils.clamp;
 
@@ -100,7 +101,10 @@ export function createSchoolStudent(scene, escort) {
       if (!mesh.visible) return;
 
       phase = escort.direction ? phase + dt * 17 : 0;
-      const point = worldAt(escort.s, ground + spriteHeight / 2 + .07 * Math.abs(Math.sin(phase)));
+      // Ease down to the painted pavement under the classroom door.
+      const doorDistance = Math.abs(escort.s - CLASSROOM_DOOR);
+      const footInset = classroomFootInset * (1 - THREE.MathUtils.smoothstep(doorDistance, 0, doorReach));
+      const point = worldAt(escort.s, ground - footInset + spriteHeight / 2 + .07 * Math.abs(Math.sin(phase)));
       mesh.position.set(point.x, point.y, -1);
       mesh.rotation.z = -escort.s / WORLD.ringRadius;
       sandEmitter.x = point.x - point.nx * spriteHeight * .48;
