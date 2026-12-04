@@ -34,11 +34,11 @@ import { loadSharedProps, publishSharedProps } from './shared-props.js?v=2026120
 import { createPropHud } from './prop-hud.js?v=20261204-level56';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
-import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261202-grain-vortices';
+import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261204-school-ending';
 import { createSchoolDialogue } from './school-dialogue.js?v=20261130-race';
 import { createSchoolBadgeBoard } from './school-badges.js?v=20261202-grain-vortices';
 import { createSchoolBookChallenge, createSchoolBookArtwork, SCHOOL_BOOK_SCENE } from './school-books.js?v=20261203-ending';
-import { createSchoolRace, createSchoolRaceArtwork, isPlacedRaceRunner, SCHOOL_RACE_START } from './school-race.js?v=20261202-grain-vortices';
+import { createSchoolRace, createSchoolRaceArtwork, isPlacedRaceRunner, SCHOOL_RACE_START } from './school-race.js?v=20261204-school-ending';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world');
@@ -145,7 +145,7 @@ function openResults() {
   resultPhase = 'loading';
   resultRetry?.remove();
   resultRetry = null;
-  import('./ending-ui.js?v=20261203-soundtrack').then(async ({ showEndingResults }) => {
+  import('./ending-ui.js?v=20261204-school-ending').then(async ({ showEndingResults }) => {
     if (run !== resultRun || !finished) return;
     // At full overview the orthographic camera centers the ring at the viewport midpoint.
     // Leave the innermost 13 world units of the painted roads outside the dialog.

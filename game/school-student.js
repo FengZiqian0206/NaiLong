@@ -4,8 +4,8 @@ import { WORLD } from './world.js?v=20261123b';
 
 export const STUDENT_PROP_ID = '00de9d31-5d06-4647-ac89-bd196368bd27';
 const school = PANELS[1];
-// Match the placed transfer student and the center of the blue double door.
-export const STUDENT_START = 170.9281610552585;
+// The sidewalk to the left of the school gate, and the center of the blue double door.
+export const STUDENT_START = school.start + 18 * school.pixelScale;
 export const CLASSROOM_DOOR = school.start + 496 * school.pixelScale;
 const ground = floorPoint(STUDENT_START).h - WORLD.radius;
 const spriteHeight = 2;

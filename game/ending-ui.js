@@ -132,7 +132,7 @@ function loadStyles() {
       link = document.createElement('link');
       link.id = 'ending-result-styles';
       link.rel = 'stylesheet';
-      link.href = new URL('./ending-ui.css?v=20261203', import.meta.url).href;
+      link.href = new URL('./ending-ui.css?v=20261204', import.meta.url).href;
     }
     link.addEventListener('load', resolve, { once: true });
     link.addEventListener('error', () => reject(new Error('Could not load ending styles.')), { once: true });
@@ -173,7 +173,7 @@ export function showEndingResults({ scores, winners, onClose, audio = true }) {
         ${hybrid ? '<button type="button" class="ending-cycle" data-cycle="1" aria-controls="ending-type-title" aria-label="下一个并列类型 / Next tied type"><span aria-hidden="true"></span></button>' : ''}
       </div>
       ${hybrid ? '<p class="ending-hybrid"><strong lang="zh-Hans">你是复合型玩家</strong><i lang="en">You’re a hybrid player.</i></p><span class="ending-sr" data-type-status aria-live="polite" aria-atomic="true"></span>' : ''}
-    <div class="ending-actions"><button type="button" class="ending-action" data-gallery aria-haspopup="dialog"><span aria-hidden="true">✧</span><span lang="zh-Hans">猫咪图鉴</span><i lang="en">Cat gallery</i></button>
+    <div class="ending-actions"><button type="button" class="ending-action" data-gallery aria-haspopup="dialog"><span aria-hidden="true">✧</span><span lang="zh-Hans">玩家图鉴</span><i lang="en">Player gallery</i></button>
     ${onClose ? '<button type="button" class="ending-action ending-return" data-return><span lang="zh-Hans">再走一次</span><i lang="en">Play again</i></button>' : ''}</div>
     </div>
   </section>`;
@@ -239,7 +239,7 @@ export function showEndingResults({ scores, winners, onClose, audio = true }) {
     currentDetail = undefined;
     fromGallery = true;
     const cards = keys.map(key => `<button type="button" class="ending-cat-card" data-card="${key}" aria-haspopup="dialog">${portrait(key)}<strong lang="zh-Hans">${types[key].zh}</strong><i lang="en">${types[key].en}</i></button>`).join('');
-    overlay.innerHTML = `<section class="ending-paper ending-popup-paper">${frame}<button class="ending-x" type="button" data-dismiss aria-label="关闭 / Close" title="关闭 / Close">${closedLockIcon}</button><h2 id="ending-popup-title" class="ending-gallery-title" tabindex="-1"><span lang="zh-Hans">猫咪图鉴</span><i lang="en">Cat gallery</i></h2><div class="ending-cat-grid">${cards}</div></section>`;
+    overlay.innerHTML = `<section class="ending-paper ending-popup-paper">${frame}<button class="ending-x" type="button" data-dismiss aria-label="关闭 / Close" title="关闭 / Close">${closedLockIcon}</button><h2 id="ending-popup-title" class="ending-gallery-title" tabindex="-1"><span lang="zh-Hans">玩家图鉴</span><i lang="en">Player gallery</i></h2><div class="ending-cat-grid">${cards}</div></section>`;
     openOverlay('gallery');
     if (returnToKey) overlay.querySelector(`[data-card="${returnToKey}"]`).focus({ preventScroll: true });
   }

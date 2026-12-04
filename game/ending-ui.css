@@ -59,7 +59,7 @@
   white-space: nowrap;
 }
 .ending-results {
-  --disc: var(--ending-ring-size, 80vmin);
+  --disc: max(var(--ending-ring-size, 80vmin), min(300px, 95vmin));
   position: fixed;
   inset: auto;
   left: var(--ending-ring-x, 50%);
@@ -115,9 +115,9 @@
 .ending-results button:focus-visible { outline: 1px solid #ffe1a0; outline-offset: 1px; }
 .ending-id {
   position: absolute;
-  top: 50%;
+  bottom: 38%;
   left: 50%;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
   width: 38%;
   display: grid;
   justify-items: center;
@@ -140,18 +140,27 @@ button.ending-title:hover { filter: brightness(1.12); }
 .ending-hybrid { display: grid; gap: 0; margin: .6cqi 0 .2cqi; color: #e4e4e4; }
 .ending-hybrid strong { font: 400 clamp(10px, 1.77cqi, 17px)/1.2 var(--zh); }
 .ending-hybrid i { font: italic clamp(10px, 1.65cqi, 15px)/1.2 var(--serif); }
-.ending-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .65cqi; margin-top: 1cqi; }
+.ending-actions {
+  display: flex;
+  justify-content: center;
+  gap: .65cqi;
+  max-width: 28cqi;
+  margin-top: .8cqi;
+}
 .ending-actions button.ending-action {
   display: grid;
+  align-content: center;
   justify-items: center;
+  min-width: 0;
   min-height: 0;
   gap: 0;
-  padding: .65cqi 1.7cqi;
+  padding: .5cqi .8cqi;
   border: 1px solid #ddc99f78;
   border-radius: 1.8cqi;
   background: #102536ab;
   box-shadow: none;
   color: #f6e7ca;
+  text-wrap: balance;
 }
 .ending-actions button.ending-action:hover { background: #455054dd; border-color: #ffe3a9; }
 .ending-actions .ending-action span[lang] { font: 500 clamp(10px, 1.75cqi, 16px)/1.2 var(--zh); }
@@ -251,11 +260,13 @@ button.ending-title:hover { filter: brightness(1.12); }
   .ending-cat-card i { font-size: clamp(11px, 2.4cqi, 14px); line-height: 1.05; }
 }
 @container (max-width: 440px) {
-  .ending-id { width: 45%; }
-  .ending-hero { width: 16cqi; height: 16cqi; }
+  .ending-id { bottom: 41%; width: 51%; }
+  .ending-hero { width: 14cqi; height: 14cqi; }
   .ending-names[data-multiple='true'] { grid-template-columns: 20px minmax(0, 1fr) 20px; }
   .ending-hybrid { margin-top: 2px; }
-  .ending-actions { gap: 3px; }
+  .ending-actions { gap: 3px; max-width: 30cqi; }
+  .ending-actions button.ending-action { flex: 1 1 0; padding-inline: 1px; }
+  .ending-actions .ending-action span[lang] { font-size: clamp(9px, 3cqi, 10px); }
   .ending-axis { min-height: 24px; }
 }
 @media (prefers-reduced-motion: no-preference) {

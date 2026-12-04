@@ -8,7 +8,9 @@ export const SCHOOL_RACE_START = school.start + 2061 * school.pixelScale;
 // The end of the blue railing on transition-2-3.jpg (source x = 1025).
 export const SCHOOL_RACE_FINISH = 289.803;
 const opponentSpeed = PHYSICS.speed * .88;
-const runnerHeight = 2.07;
+const runnerHeight = 2.24;
+// Align the runner's feet with the painted walkway just below the collision surface.
+const runnerFootInset = .3;
 const startGround = floorPoint(SCHOOL_RACE_START).h - WORLD.radius;
 const startReach = 1.85;
 
@@ -36,7 +38,7 @@ export function createSchoolRace() {
     prompt(playerS, height) {
       if (stage === 'idle' && Math.abs(playerS - s) <= startReach &&
           Math.abs(height - (startGround + WORLD.radius)) <= 1.2) {
-        return { s, h: startGround + runnerHeight + .35 };
+        return { s, h: startGround - runnerFootInset + runnerHeight + .35 };
       }
     },
     start() {
@@ -132,7 +134,7 @@ export function createSchoolRaceArtwork(scene, race) {
       const running = race.stage === 'running';
       phase = running ? phase + dt * 18 : 0;
       const ground = race.s < connector.start ? startGround : transitionTop(connector, race.s);
-      runner.update(race.s, ground + .12 * Math.abs(Math.sin(phase)),
+      runner.update(race.s, ground - runnerFootInset + .12 * Math.abs(Math.sin(phase)),
         editing ? Infinity : gap(race.s), range, running ? -.12 + .05 * Math.sin(phase) : 0);
       flag.update(SCHOOL_RACE_FINISH, flagGround, gap(SCHOOL_RACE_FINISH), range);
     },
