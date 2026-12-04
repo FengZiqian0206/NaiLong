@@ -1,3 +1,4 @@
+import {createScenicPath} from './scenic-path.js?v=20261204-level56';
 import * as THREE from '../../../vendor/three.module.min.js';
 import { PANELS, worldAt } from '../../scenes.js?v=20261127e';
 import { createReflectionRun } from './reflection-state.js?v=20261202-c4-manual-run';
@@ -26,6 +27,7 @@ export function createReflectionBridge(h) {
   };
   const run=createReflectionRun(storage);
   let record=run.state;
+  const scenic=createScenicPath(h,()=>record.stage);
   let first=0, second=0, bridge=0;
   let dirty=true, drawTime=0, successPending=false, audio=null, disposed=false;
   const layer=h.layer(bounds);
@@ -163,11 +165,13 @@ export function createReflectionBridge(h) {
   return {
     sandTargets:masks,
     interact() {
+      if(scenic.interact())return true;
       const mirror=mirrors[record.stage];
       if(!mirror || !inReach(mirror))return false;
       activate(mirror);return true;
     },
     update(dt,camera) {
+      scenic.update(dt);
       if(preview && h.enabled()){preview=false;h.place(956,floorY(956));}
       const visible=available();
       layer.visible(visible && record.stage>0);
@@ -189,11 +193,13 @@ export function createReflectionBridge(h) {
       if(successPending && bridge>=1){successPending=false;successSound();}
     },
     reset() {
+      scenic.reset();
       record=run.reset();first=0;second=0;bridge=0;drawTime=0;
       layer.ctx.clearRect(0,0,bounds.width,bounds.height);layer.dirty();
       dirty=true;successPending=false;layer.visible(false);for(const button of buttons)button.hidden=true;
     },
     dispose() {
+      scenic.dispose();
       disposed=true;layer.visible(false);for(const button of buttons)button.remove();
       if(audio)void audio.close().catch(()=>{});
     },

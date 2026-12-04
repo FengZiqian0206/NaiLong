@@ -1,10 +1,9 @@
 import { createMusicAudio } from './music-audio.js';
-import { closedLockIcon } from '../../lock-icon.js';
 import { MUSIC_ART_SIZE, NOTE_REGIONS, traceNote } from './music-layout.js';
 import { countEndingInteraction } from '../../ending-score.js';
 
 const artURL = new URL('./assets/music-board.png', import.meta.url).href;
-const styleURL = new URL('./music.css', import.meta.url).href;
+const styleURL = new URL('./music.css?v=20261204-level56', import.meta.url).href;
 
 export function createMusicPerformance(root, { clearInput = () => {}, focusGame = () => {} } = {}) {
   const doc = root.ownerDocument, win = doc.defaultView;
@@ -16,11 +15,12 @@ export function createMusicPerformance(root, { clearInput = () => {}, focusGame 
   const overlay = doc.createElement('div');
   overlay.className = 'community-music'; overlay.hidden = true;
   overlay.innerHTML = `
-    <section class="community-music-panel" role="dialog" aria-modal="true" aria-label="自由音符演奏">
+    <section class="community-music-panel" role="dialog" aria-modal="true" aria-label="自由音符演奏 / Play your melody">
       <img class="community-music-art" src="${artURL}" loading="lazy" alt="六个可自由演奏的手绘音符" draggable="false" width="1958" height="803">
+      <p class="community-music-hint"><span lang="zh-CN">点击音符，奏出自己的旋律。</span><span lang="en">Click the notes to play your own melody.</span></p>
       <canvas class="community-music-effects" width="1958" height="803" aria-hidden="true"></canvas>
       ${NOTE_REGIONS.map((note, index) => `<button class="community-music-note" type="button" data-note="${index}" aria-label="演奏 ${note.name}" style="left:${100 * note.x / MUSIC_ART_SIZE.width}%;top:${100 * note.y / MUSIC_ART_SIZE.height}%;width:${100 * note.width / MUSIC_ART_SIZE.width}%;height:${100 * note.height / MUSIC_ART_SIZE.height}%;clip-path:polygon(${note.polygon.map(([x, y]) => `${100 * x / note.width}% ${100 * y / note.height}%`).join(',')})"></button>`).join('')}
-      <button class="community-music-close" type="button" aria-label="关闭音符演奏">${closedLockIcon}</button>
+      <button class="community-music-close" type="button" aria-label="关闭音符演奏 / Close melody · Esc">×</button>
     </section>`;
   root.append(overlay);
   const panel = overlay.querySelector('.community-music-panel');
@@ -95,6 +95,7 @@ export function createMusicPerformance(root, { clearInput = () => {}, focusGame 
   }
   function play(index, event) {
     if (!active || disposed) return;
+    panel.classList.add('has-played');
     countEndingInteraction('stairs', 8);
     const note = NOTE_REGIONS[index], rect = canvas.getBoundingClientRect();
     const pointer = event.detail > 0 && rect.width > 0;

@@ -1,8 +1,8 @@
 import { scenePropAssets } from './extension/scene-props.js';
 import { placements as parkProps } from './extension/park-placements.js';
 import { placements as districtProps } from './extension/district/placements.js';
-import {createReview} from './extension/runtime.js?v=20261203-locks';
-import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.js?v=20261203-locks';
+import {createReview} from './extension/runtime.js?v=20261204-level56';
+import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.js?v=20261204-level56';
 import { getEndingResults, markEndingMilestone, resetEndingScore } from './ending-score.js';
 import { createSceneMusic } from './scene-music.js?v=20261203-bgm';
 import * as THREE from '../vendor/three.module.min.js';
@@ -31,7 +31,7 @@ import { createSchoolLetter } from './school-letter.js';
 import { SCHOOL_LETTER_ID } from './ending-props.js';
 import { createFamilyPhoto } from './family-photo.js?v=20261201-note';
 import { loadSharedProps, publishSharedProps } from './shared-props.js?v=20261202-startup';
-import { createPropHud } from './prop-hud.js?v=20261203-locks';
+import { createPropHud } from './prop-hud.js?v=20261204-level56';
 import { createColliderPreview } from './collider-preview.js?v=20261127e';
 import { createMotionPreview } from './motion-preview.js?v=20261127e';
 import { createSchoolEscort, createSchoolStudent, STUDENT_PROP_ID } from './school-student.js?v=20261202-grain-vortices';
@@ -793,7 +793,8 @@ function frame(now) {
     const point = worldAt(prompt.s, prompt.h);
     promptPoint.set(point.x, point.y, 0).project(camera);
     propHud.showPrompt({ x: (promptPoint.x + 1) * canvas.clientWidth / 2,
-      y: (1 - promptPoint.y) * canvas.clientHeight / 2, blocked: prompt.blocked, rideMode: prompt.rideMode });
+      y: (1 - promptPoint.y) * canvas.clientHeight / 2, blocked: prompt.blocked, rideMode: prompt.rideMode,
+      blockedSymbol: [PANELS[4],PANELS[5]].includes(panel) ? '×' : undefined });
     propPromptVisible = true;
   } else if (propPromptVisible) {
     propHud.showPrompt(null);

@@ -7,6 +7,13 @@
 .npc-conversation p{margin:0;font-size:clamp(17px,2.5vw,21px);line-height:1.6}
 .npc-conversation-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}
 .npc-conversation-actions button{min-height:40px;border:1px solid #c8c9a2;border-radius:7px;padding:8px 17px;color:inherit;background:#254350e8;font:inherit;font-size:16px;cursor:pointer}
+.npc-conversation [lang]{display:block}
+.npc-conversation p [lang=en]{font:clamp(14px,2vw,17px)/1.5 "Segoe UI",sans-serif;opacity:.88;margin-top:7px}
+.npc-conversation-actions [lang=en]{font:14px/1.4 "Segoe UI",sans-serif;opacity:.86;margin-top:3px}
+.npc-conversation-name [lang=en]{display:inline;margin-left:10px;font:14px "Segoe UI",sans-serif;opacity:.8}
+.npc-conversation-panel{max-height:calc(100dvh - 140px);overflow:auto}
+.npc-conversation-actions button{text-align:left}
+.npc-memory-object{display:block;width:min(290px,85%);height:auto;margin:4px auto 12px;filter:drop-shadow(0 4px 5px #00182260)}
 .npc-conversation[data-theme=garden] .npc-conversation-actions button{background:#705f91ed;border-color:#eed5c2;color:#fff5e6}
 .npc-conversation button:focus-visible{outline:2px solid #ffdfa0;outline-offset:3px}
 .npc-conversation-close{position:absolute;right:22px;top:17px;width:30px;height:30px;border:0;background:transparent;color:inherit;font:25px/1 sans-serif;cursor:pointer}

@@ -40,7 +40,7 @@ function environment(t,id,box){
     },
   };
   function flatten(node){return [node,...node.children.flatMap(flatten)];}
-  function click(label){const button=flatten(root).find(node=>node.tag==='button'&&node.textContent===label);assert.ok(button,'button '+label);button.click();}
+  function click(label){const button=flatten(root).find(node=>node.tag==='button'&&(node.textContent===label||node.children.some(child=>child.lang==='zh-CN'&&child.textContent===label)));assert.ok(button,'button '+label);button.click();}
   return {host,player,completed,bindings,prompts,layers,doc,game,click,get modal(){return modal;},get held(){return held;}};
 }
 

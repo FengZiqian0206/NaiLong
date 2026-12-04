@@ -13,3 +13,11 @@
 .community-music-entry { position:absolute; z-index:2; padding:0; border:0; background:transparent; cursor:pointer; }
 .community-music-entry:focus-visible { outline:2px solid #ffecae; outline-offset:3px; }
 @media(max-width:600px) { .community-music { padding:4px; } .community-music-close { top:0; right:1%; width:36px; height:36px; font-size:26px; } }
+
+.community-music-hint{position:absolute;z-index:3;left:8%;right:8%;bottom:10%;margin:0;text-align:center;color:#fff0c9;pointer-events:none;text-shadow:0 2px 5px #08242f;font:18px/1.4 "Microsoft YaHei",sans-serif}
+.community-music-hint span{display:block}.community-music-hint [lang=en]{font:15px/1.4 "Segoe UI",sans-serif;margin-top:4px;color:#f2dfb4}
+.community-music-note:hover,.community-music-note:focus-visible{background:#ffefb31b;box-shadow:inset 0 0 16px #ffe4a455}
+.community-music-panel:not(.has-played) .community-music-note[data-note="1"]{animation:note-invitation 1.6s ease-in-out 3}
+@keyframes note-invitation{50%{background:#ffefb334;filter:drop-shadow(0 0 9px #ffe4a4)}}
+@media(max-width:600px){.community-music-hint{font-size:14px;bottom:7%}.community-music-hint [lang=en]{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.community-music-note{animation:none!important}}

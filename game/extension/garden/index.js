@@ -1,6 +1,6 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { PANELS, worldAt } from '../../scenes.js?v=20261127e';
-import { createCourtyard } from './courtyard.js?v=20261203-locks';
+import { createCourtyard } from './courtyard.js?v=20261204-level56';
 
 export function createGarden(h) {
   const panel = PANELS[5];

@@ -64,14 +64,15 @@ export function createPropHud(root) {
       prompt.hidden = true;
     },
     showPrompt(point) {
-      const { x, y, blocked, rideMode } = point ?? {};
+      const { x, y, blocked, rideMode, blockedSymbol } = point ?? {};
       if (!Number.isFinite(x) || !Number.isFinite(y)) {
         prompt.hidden = true;
         return;
       }
       const mode = rideMode ?? (blocked ? 'blocked' : 'interact');
-      if (prompt.dataset.mode !== mode) {
+      if (prompt.dataset.mode !== mode || prompt.dataset.blockedSymbol !== (blockedSymbol ?? '')) {
         prompt.dataset.mode = mode;
+        prompt.dataset.blockedSymbol = blockedSymbol ?? '';
         prompt.classList.toggle('prop-prompt-blocked', Boolean(blocked));
         prompt.classList.toggle('prop-prompt-ride', Boolean(rideMode));
         if (rideMode) {
@@ -88,7 +89,7 @@ export function createPropHud(root) {
           prompt.setAttribute('aria-label', orbit ? 'A rotates counterclockwise. D rotates clockwise. E exits.'
             : 'A moves back. D moves forward. E exits.');
         } else {
-          prompt.innerHTML = blocked ? closedLockIcon : 'E';
+          prompt.innerHTML = blocked ? (blockedSymbol ?? closedLockIcon) : 'E';
           prompt.setAttribute('aria-label', blocked ? 'Required item missing' : 'Press E to interact');
         }
       }

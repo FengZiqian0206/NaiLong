@@ -1,5 +1,5 @@
 import {createTeaVisit} from './state.js';
-import {npcDialog} from './dialog.js?v=20261203-locks';
+import {npcDialog} from './dialog.js?v=20261204-level56';
 import {createNpcActor,nearNpc} from './art.js';
 
 export const NEIGHBOR_ID='26aa4546-3664-47e6-b14c-db725d41090b';
@@ -10,17 +10,17 @@ export function createNeighborTea(h){
   let close=null,clock=0,announced=false;
   const params=new URLSearchParams(location.search);let preview=params.has('debug')&&params.get('neighbor')==='entrance';
   function dialog(text,choices){
-    close=npcDialog(h,{theme:'community',title:'老邻居',text,choices,onCancel(){close=null;}});
+    close=npcDialog(h,{theme:'community',title:['老邻居','Old neighbour'],text,choices,onCancel(){close=null;}});
   }
   function invite(){
-    dialog('茶刚泡好，要不要陪我喝一杯？',[
-      {label:'好啊，陪您喝一杯',choose(){close=null;visit.accept();}},
-      {label:'晚点再来',choose(){close=null;}},
+    dialog(['茶刚泡好，要不要陪我喝一杯？','The tea is ready. Would you like to share a cup?'],[
+      {label:['好啊，陪您喝一杯','I’d love to.'],choose(){close=null;visit.accept();h.say('走到桌边，按 E 倒一杯茶。','Walk to the table and press E to pour some tea.');}},
+      {label:['晚点再来','Maybe later.'],choose(){close=null;}},
     ]);
   }
   function thanks(){
-    dialog('以前总觉得这条街太安静。有人一起喝茶，就热闹多了。',[
-      {label:'结束对话 · E',choose(){close=null;if(visit.finish())h.complete('community.neighbor.tea',{activity:'E4',dimension:'E',points:10});}},
+    dialog(['以前总觉得这条街太安静。有人一起喝茶，就热闹多了。','This street used to feel so quiet. Sharing tea makes it feel alive again.'],[
+      {label:['结束对话 · E','Until next time · E'],choose(){close=null;if(visit.finish())h.complete('community.neighbor.tea',{activity:'E4',dimension:'E',points:10});}},
     ]);
   }
   return {

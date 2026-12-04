@@ -1,3 +1,4 @@
+import {createStationVisit} from './community/station-memory.js?v=20261204-level56';
 import * as THREE from '../../vendor/three.module.min.js';
 import { PANELS, worldAt, setCustomColliders, SPAWN } from '../scenes.js?v=20261127e';
 import { WORLD } from '../world.js?v=20261123b';
@@ -8,10 +9,10 @@ import { createLake } from './lake/lake.js?v=20261202-editor-grain';
 import { createKart } from './race/kart.js';
 import { createDistrict } from './district/district.js?v=20261202-editor-grain';
 import { createProximityGlow } from './proximity.js';
-import { createGarden } from './garden/index.js?v=20261203-locks';
-import { createReflectionBridge } from './garden/reflection-bridge.js?v=20261203-ending';
-import { createNeighborTea } from './npc/neighbor.js?v=20261203-locks';
-import { createGardenInvitationRun } from './npc/traveler.js?v=20261203-locks';
+import { createGarden } from './garden/index.js?v=20261204-level56';
+import { createReflectionBridge } from './garden/reflection-bridge.js?v=20261204-level56';
+import { createNeighborTea } from './npc/neighbor.js?v=20261204-level56';
+import { createGardenInvitationRun } from './npc/traveler.js?v=20261204-level56';
 
 const endingMilestones = new Map([
   ['park.mirror.secret-door', 'door2'],
@@ -228,7 +229,7 @@ export function createReview({scene,root,canvas,camera,player,keys,clearInput,sn
   function install(index) {
     if(layerCache.has(index))return;
     layerCache.set(index,true);
-    const factories=index===2?[createMirrors,createCircus,createKart,createLake]:index===3?[createDistrict]:index===4?[createNeighborTea]:index===5?[createGarden,createGardenInvitationRun,createReflectionBridge]:[];
+    const factories=index===2?[createMirrors,createCircus,createKart,createLake]:index===3?[createDistrict]:index===4?[createNeighborTea,createStationVisit]:index===5?[createGarden,createGardenInvitationRun,createReflectionBridge]:[];
     for(const factory of factories){
       const id=Symbol(), instance=factory(host(index,id));
       instances.push({index,id,instance});
