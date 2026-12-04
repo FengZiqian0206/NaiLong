@@ -41,8 +41,8 @@ test('raised scenic route keeps the complete original stone bridge clear; platfo
  path.reset();assert.equal(blocks.has('garden-scenic-deck'),false);assert.equal(blocks.has('garden-scenic-deck'),false);
  path.dispose();assert.equal(blocks.size,0);
 });
-test('NPCs and music use bilingual text and a conventional close button',()=>{
+test('NPCs and music retain bilingual text; NPC conversations use the padded content area without a corner close button',()=>{
  for(const name of ['neighbor','traveler']){const text=fs.readFileSync(new URL('./extension/npc/'+name+'.js',import.meta.url),'utf8');assert.match(text,/title:\[/);assert.match(text,/label:\[/);}
- const dialog=fs.readFileSync(new URL('./extension/npc/dialog.js',import.meta.url),'utf8');assert.doesNotMatch(dialog,/closedLockIcon/);assert.match(dialog,/exit.textContent='×'/);
+ const dialog=fs.readFileSync(new URL('./extension/npc/dialog.js',import.meta.url),'utf8');assert.doesNotMatch(dialog,/closedLockIcon/);assert.doesNotMatch(dialog,/npc-conversation-close/);assert.match(dialog,/npc-conversation-content/);
  const music=fs.readFileSync(new URL('./extension/community/music-performance.js',import.meta.url),'utf8');assert.match(music,/Click the notes to play your own melody/);
 });

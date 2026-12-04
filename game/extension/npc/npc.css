@@ -1,20 +1,38 @@
 .npc-conversation,.npc-conversation *{box-sizing:border-box}
-.npc-conversation{position:absolute;inset:0;z-index:72;display:flex;align-items:flex-end;justify-content:center;padding:20px 12px max(90px,12vh);background:linear-gradient(transparent 38%,#07182777);color:#fff5dd;font-family:"NaiLong School Han","Microsoft YaHei",sans-serif}
-.npc-conversation-panel{position:relative;width:min(760px,96%);padding:32px 42px 26px;border:0 solid transparent;border-image:url(./assets/community-frame.svg) 58 76 58 76 fill / 26px 32px 26px 32px stretch;filter:drop-shadow(0 7px 10px #00121d88)}
-.npc-conversation[data-theme=garden] .npc-conversation-panel{border:22px solid transparent;border-image:url(./assets/garden-frame.svg) 75 105 70 105 fill / 26px 32px stretch;padding:13px 18px 12px;color:#372b4e}
-.npc-conversation[data-theme=garden] .npc-conversation-name{color:#65446a}
-.npc-conversation-name{display:block;margin-bottom:7px;font-size:16px;color:#ffe1a0;font-weight:500}
-.npc-conversation p{margin:0;font-size:clamp(17px,2.5vw,21px);line-height:1.6}
-.npc-conversation-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}
-.npc-conversation-actions button{min-height:40px;border:1px solid #c8c9a2;border-radius:7px;padding:8px 17px;color:inherit;background:#254350e8;font:inherit;font-size:16px;cursor:pointer}
-.npc-conversation [lang]{display:block}
-.npc-conversation p [lang=en]{font:clamp(14px,2vw,17px)/1.5 "Segoe UI",sans-serif;opacity:.88;margin-top:7px}
-.npc-conversation-actions [lang=en]{font:14px/1.4 "Segoe UI",sans-serif;opacity:.86;margin-top:3px}
-.npc-conversation-name [lang=en]{display:inline;margin-left:10px;font:14px "Segoe UI",sans-serif;opacity:.8}
-.npc-conversation-panel{max-height:calc(100dvh - 140px);overflow:auto}
-.npc-conversation-actions button{text-align:left}
-.npc-memory-object{display:block;width:min(290px,85%);height:auto;margin:4px auto 12px;filter:drop-shadow(0 4px 5px #00182260)}
-.npc-conversation[data-theme=garden] .npc-conversation-actions button{background:#705f91ed;border-color:#eed5c2;color:#fff5e6}
+.npc-conversation{--dialog-top:max(108px,calc(env(safe-area-inset-top) + 86px));position:absolute;inset:0;z-index:72;display:grid;grid-template-rows:minmax(0,1fr);justify-items:center;align-items:start;padding:var(--dialog-top) 12px 24px;background:linear-gradient(#07182722,#07182777);color:#fff5dd;font-family:"NaiLong School Han","Microsoft YaHei",sans-serif}
+.npc-conversation-panel{position:relative;isolation:isolate;display:flex;flex-direction:column;width:min(720px,100%);max-height:100%;min-height:0;padding:32px 36px;filter:drop-shadow(0 7px 10px #00121d88)}
+.npc-conversation-panel::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border:0 solid transparent;border-image:url(./assets/community-frame.svg) 58 76 58 76 fill / 28px 34px stretch}
+.npc-conversation-content{position:relative;z-index:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:10px 18px 14px}
+.npc-conversation-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 12px;margin:0 0 16px;color:#ffe1a0;font-size:15px;font-weight:500;line-height:1.4}
+.npc-conversation-name [lang=en]{font:14px/1.4 "Segoe UI",sans-serif;opacity:.8}
+.npc-conversation-line{margin:0;text-wrap:pretty;overflow-wrap:anywhere}
+.npc-conversation-line [lang]{display:block}
+.npc-conversation-line [lang=zh-CN]{font-size:clamp(18px,2.3vw,20px);line-height:1.55}
+.npc-conversation-line [lang=en]{margin-top:9px;font:clamp(15px,1.9vw,17px)/1.5 "Segoe UI",sans-serif;opacity:.88}
+.npc-conversation-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:14px;margin-top:23px}
+.npc-conversation-actions button{min-width:0;min-height:64px;padding:10px 15px;border:1px solid #c8c9a2;border-radius:7px;background:#254350e8;color:inherit;font:16px/1.4 "NaiLong School Han","Microsoft YaHei",sans-serif;text-align:center;text-wrap:pretty;overflow-wrap:anywhere;cursor:pointer}
+.npc-conversation-actions [lang]{display:block}
+.npc-conversation-actions [lang=en]{margin-top:4px;font:14px/1.4 "Segoe UI",sans-serif;opacity:.86}
+.npc-conversation-actions[data-single=true]{grid-template-columns:minmax(0,1fr)}
+.npc-conversation-actions[data-single=true] button{justify-self:end;width:fit-content;max-width:100%;min-width:min(190px,100%);min-height:48px;padding-inline:20px}
 .npc-conversation button:focus-visible{outline:2px solid #ffdfa0;outline-offset:3px}
-.npc-conversation-close{position:absolute;right:22px;top:17px;width:30px;height:30px;border:0;background:transparent;color:inherit;font:25px/1 sans-serif;cursor:pointer}
-@media(max-width:600px){.npc-conversation{padding:8px 6px 90px}.npc-conversation-panel{padding:32px 26px 22px}.npc-conversation[data-theme=garden] .npc-conversation-panel{padding:8px}.npc-conversation-close{right:12px;top:10px}}
+.npc-conversation-actions button:hover{filter:brightness(1.08)}
+.npc-conversation[data-theme=garden] .npc-conversation-panel{color:#372b4e}
+.npc-conversation[data-theme=garden] .npc-conversation-panel::before{border-image:url(./assets/garden-frame.svg) 75 105 70 105 fill / 28px 34px stretch}
+.npc-conversation[data-theme=garden] .npc-conversation-name{color:#65446a}
+.npc-conversation[data-theme=garden] .npc-conversation-actions button{background:#705f91ed;border-color:#eed5c2;color:#fff5e6}
+.npc-memory-object{display:block;width:min(290px,90%);height:auto;margin:0 auto 18px;filter:drop-shadow(0 4px 5px #00182260)}
+@media(max-width:520px){
+ .npc-conversation{--dialog-top:max(134px,calc(env(safe-area-inset-top) + 116px));padding:var(--dialog-top) 12px 18px}
+ .npc-conversation-panel{padding:26px 24px}
+ .npc-conversation-panel::before,.npc-conversation[data-theme=garden] .npc-conversation-panel::before{border-image-width:22px 24px}
+ .npc-conversation-content{padding:8px 8px 12px}
+ .npc-conversation-name{margin-bottom:12px}
+ .npc-conversation-line [lang=zh-CN]{font-size:17px}
+ .npc-conversation-line [lang=en]{font-size:15px}
+ .npc-conversation-actions{grid-template-columns:minmax(0,1fr);gap:10px;margin-top:18px}
+ .npc-conversation-actions button{min-height:56px;padding:9px 12px}
+ .npc-conversation-actions[data-single=true] button{justify-self:stretch;width:100%}
+ .npc-memory-object{width:min(245px,94%);margin-bottom:14px}
+}
+@media(max-height:520px){.npc-conversation{--dialog-top:max(36px,calc(env(safe-area-inset-top) + 25px));padding:var(--dialog-top) 12px 20px}.npc-conversation-panel{padding-block:26px}.npc-conversation-content{padding-block:6px 10px}.npc-conversation-name{margin-bottom:10px}.npc-conversation-actions{margin-top:15px}.npc-memory-object{width:210px}}
