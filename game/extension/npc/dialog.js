@@ -1,4 +1,4 @@
-const stylesheet=new URL('./npc.css?v=20261204-dialog-layout',import.meta.url).href;
+const stylesheet=new URL('./npc.css?v=20261204-dialog-buttons',import.meta.url).href;
 
 export function npcDialog(h,{theme,title,text,choices,onCancel=()=>{},drawing=null,onAdvance=null}){
   const doc=h.root.ownerDocument;

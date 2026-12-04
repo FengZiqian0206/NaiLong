@@ -10,17 +10,108 @@
 .npc-conversation-line [lang=zh-CN]{font-size:clamp(18px,2.3vw,20px);line-height:1.55}
 .npc-conversation-line [lang=en]{margin-top:9px;font:clamp(15px,1.9vw,17px)/1.5 "Segoe UI",sans-serif;opacity:.88}
 .npc-conversation-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:14px;margin-top:23px}
-.npc-conversation-actions button{min-width:0;min-height:64px;padding:10px 15px;border:1px solid #c8c9a2;border-radius:7px;background:#254350e8;color:inherit;font:16px/1.4 "NaiLong School Han","Microsoft YaHei",sans-serif;text-align:center;text-wrap:pretty;overflow-wrap:anywhere;cursor:pointer}
+.npc-conversation-actions[data-single=false] { width: min(100%, 480px); }
+.npc-conversation-actions button {
+  --corner-cut: 10px;
+  --choice-shape: polygon(
+    var(--corner-cut) 0, calc(100% - var(--corner-cut)) 0,
+    100% var(--corner-cut), 100% calc(100% - var(--corner-cut)),
+    calc(100% - var(--corner-cut)) 100%, var(--corner-cut) 100%,
+    0 calc(100% - var(--corner-cut)), 0 var(--corner-cut)
+  );
+  --choice-rim: linear-gradient(117deg, #a1685d, #7fbbba 12%, #568590 55%, #a26f61 89%, #426771);
+  --choice-face: linear-gradient(155deg, #2e6271, #163f50 58%, #102e3d);
+  --choice-highlight: #a9dad4a6;
+  --choice-shade: #09232c;
+  --choice-detail:
+    radial-gradient(circle at 8px 50%, #b4d5d3 0 1px, #163a46 2px 3px, transparent 3.5px),
+    radial-gradient(circle at calc(100% - 8px) 50%, #b4d5d3 0 1px, #163a46 2px 3px, transparent 3.5px);
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: var(--choice-radius, 3px);
+  background: transparent;
+  color: #fff5dd;
+  filter: drop-shadow(0 2px 2px #071a2f72) brightness(var(--choice-brightness, 1));
+  font: 16px/1.4 "NaiLong School Han", "Microsoft YaHei", sans-serif;
+  text-align: center;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.npc-conversation-actions button::before,
+.npc-conversation-actions button::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+  clip-path: var(--choice-shape);
+}
+.npc-conversation-actions button::before {
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  background: var(--choice-rim);
+  box-shadow: inset 0 1px 0 #fff2c9ba, inset 0 -2px 0 #091a31a6;
+}
+.npc-conversation-actions button::after {
+  inset: 3px;
+  z-index: -1;
+  border-radius: var(--choice-inner-radius, 0);
+  background: var(--choice-detail), var(--choice-face);
+  box-shadow: inset 0 1px 0 var(--choice-highlight), inset 0 -2px 0 var(--choice-shade);
+}
+.npc-conversation-actions button + button {
+  --choice-rim: linear-gradient(117deg, #7e5953, #5e8c91 12%, #375968 55%, #876859 89%, #375864);
+  --choice-face: linear-gradient(155deg, #c2d8d5, #8ab1b9);
+  --choice-highlight: #e7eecc;
+  --choice-shade: #648995;
+  color: #153541;
+}
+.npc-conversation-actions button:hover { --choice-brightness: 1.1; }
+.npc-conversation-actions button:active { --choice-brightness: .95; transform: translateY(1px); }
 .npc-conversation-actions [lang]{display:block}
 .npc-conversation-actions [lang=en]{margin-top:4px;font:14px/1.4 "Segoe UI",sans-serif;opacity:.86}
 .npc-conversation-actions[data-single=true]{grid-template-columns:minmax(0,1fr)}
 .npc-conversation-actions[data-single=true] button{justify-self:end;width:fit-content;max-width:100%;min-width:min(190px,100%);min-height:48px;padding-inline:20px}
 .npc-conversation button:focus-visible{outline:2px solid #ffdfa0;outline-offset:3px}
-.npc-conversation-actions button:hover{filter:brightness(1.08)}
 .npc-conversation[data-theme=garden] .npc-conversation-panel{color:#372b4e}
 .npc-conversation[data-theme=garden] .npc-conversation-panel::before{border-image:url(./assets/garden-frame.svg) 75 105 70 105 fill / 28px 34px stretch}
 .npc-conversation[data-theme=garden] .npc-conversation-name{color:#65446a}
-.npc-conversation[data-theme=garden] .npc-conversation-actions button{background:#705f91ed;border-color:#eed5c2;color:#fff5e6}
+.npc-conversation[data-theme=garden] .npc-conversation-actions button {
+  --choice-shape: none;
+  --choice-radius: 15px;
+  --choice-inner-radius: 12px;
+  --choice-rim: linear-gradient(112deg, #f9d3c3, #fff1d6 20%, #bfa4e5 43%, #e4b4d9 73%, #f9d8bd);
+  --choice-face: linear-gradient(155deg, #704e8b, #554681 56%, #3e4976);
+  --choice-highlight: #ffe1e5bc;
+  --choice-shade: #37264f;
+  --choice-detail:
+    radial-gradient(ellipse at 9% 0%, #f29fc14d, transparent 55%),
+    radial-gradient(ellipse at 97% 105%, #8aabed63, transparent 62%);
+  color: #fff7e9;
+}
+.npc-conversation[data-theme=garden] .npc-conversation-actions button + button {
+  --choice-rim: linear-gradient(112deg, #c493b4, #f8dec4 24%, #aa95cc 61%, #e8bace);
+  --choice-face: linear-gradient(155deg, #fff0e1, #ead6ef 54%, #c4c2ec);
+  --choice-highlight: #fff7eb;
+  --choice-shade: #b79dc6;
+  color: #3d2f55;
+}
+.npc-conversation[data-theme=garden] .npc-conversation-actions button [lang]:first-child::before {
+  position: absolute;
+  inset: -2px auto auto 50%;
+  width: 19px;
+  height: 8px;
+  transform: translateX(-50%);
+  clip-path: polygon(0 10%, 100% 10%, 78% 100%, 22% 100%);
+  background: linear-gradient(#fff3d9, #edbccc 63%, #aa77aa);
+  pointer-events: none;
+  content: "";
+}
+.npc-conversation[data-theme=garden] .npc-conversation-actions button:focus-visible { outline-color: #42305d; }
 .npc-memory-object{display:block;width:min(290px,90%);height:auto;margin:0 auto 18px;filter:drop-shadow(0 4px 5px #00182260)}
 @media(max-width:520px){
  .npc-conversation{--dialog-top:max(134px,calc(env(safe-area-inset-top) + 116px));padding:var(--dialog-top) 12px 18px}
@@ -31,7 +122,7 @@
  .npc-conversation-line [lang=zh-CN]{font-size:17px}
  .npc-conversation-line [lang=en]{font-size:15px}
  .npc-conversation-actions{grid-template-columns:minmax(0,1fr);gap:10px;margin-top:18px}
- .npc-conversation-actions button{min-height:56px;padding:9px 12px}
+ .npc-conversation-actions button{min-height:56px;padding:9px 20px}
  .npc-conversation-actions[data-single=true] button{justify-self:stretch;width:100%}
  .npc-memory-object{width:min(245px,94%);margin-bottom:14px}
 }
