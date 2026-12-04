@@ -5,8 +5,32 @@
 .garden-h4 button{font:inherit;cursor:pointer}.garden-h4 button:focus-visible{outline:2px solid #ffe1b0;outline-offset:3px}.garden-h4 button:disabled{opacity:.35;cursor:default}
 .garden-h4-close{position:absolute;right:8px;top:0;z-index:90;width:36px;height:36px;border:0;background:transparent;color:#fff2d6;font-size:28px!important}
 .garden-h4-title{display:flex;gap:14px;align-items:baseline;margin:4px 40px 12px 10px;font-size:20px}.garden-h4-title span{font-size:15px;opacity:.8}
-.garden-h4-scene{position:relative;width:100%;aspect-ratio:1.55}.garden-h4-picture{position:absolute;inset:19px 20px;overflow:hidden;border-radius:20px;background:#a99bc9;isolation:isolate}.garden-h4-background{position:absolute;width:100%;height:100%;object-fit:cover}
-.garden-h4-frame{position:absolute;inset:0;z-index:60;border:solid transparent;border-width:26px 32px;border-image-slice:75 105 70 105;border-image-repeat:stretch;pointer-events:none}
+.garden-h4-scene {
+  --frame-block: 26px;
+  --frame-inline: 32px;
+  --picture-radius: 20px;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.55;
+}
+.garden-h4-picture {
+  position: absolute;
+  inset: var(--frame-block) var(--frame-inline);
+  z-index: 1;
+  overflow: hidden;
+  border-radius: var(--picture-radius);
+  background: #a99bc9;
+}
+.garden-h4-background{position:absolute;width:100%;height:100%;object-fit:cover}
+.garden-h4-frame {
+  position: absolute;
+  inset: 0;
+  border: solid transparent;
+  border-width: var(--frame-block) var(--frame-inline);
+  border-image-slice: 75 105 70 105 fill;
+  border-image-repeat: stretch;
+  pointer-events: none;
+}
 .garden-h4-object,.garden-h4-ghost{position:absolute;transform:translateX(-50%);height:auto;border:0;padding:0;background:transparent;filter:drop-shadow(0 6px 4px #56426740)}.garden-h4-object img{display:block;width:100%;height:auto;pointer-events:none}.garden-h4-object.selected{filter:drop-shadow(0 0 5px #ffe9a9)}
 .garden-h4-ghost{opacity:.52;z-index:48!important;pointer-events:none;filter:drop-shadow(0 0 6px #fff1cb)}
 .garden-h4-slot{position:absolute;width:29px;height:14px;transform:translate(-50%,50%);z-index:50;border:1px solid #ffe4b0;border-radius:50%;background:#ffe9c460;box-shadow:0 0 10px #fdf1c8}.garden-h4-slot span{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;color:#fff8e6;background:#433456ed;border-radius:5px;padding:4px 7px;opacity:0;pointer-events:none}.garden-h4-slot small{display:block;font-size:12px}.garden-h4-slot:hover span,.garden-h4-slot:focus-visible span,.garden-h4-slot.chosen span{opacity:1}.garden-h4-slot.chosen{background:#fff4db}
@@ -17,4 +41,11 @@
 .garden-h4-rest-note{text-align:center;font-size:18px;line-height:1.6;color:#fff0ce}.garden-h4-rest-note span{display:block;font-size:15px}.garden-h4-lamplight{position:absolute;height:45%;transform:translate(-50%,12%);z-index:45!important;pointer-events:none;background:radial-gradient(ellipse,#ffe7ab66,transparent 68%)}
 .garden-h4.is-resting .garden-h4-tools,.garden-h4.is-resting .garden-h4-instruction,.garden-h4.is-resting .garden-h4-placement{display:none}.garden-h4.is-resting .garden-h4-object{pointer-events:none}.garden-h4-hit-target{position:absolute;z-index:2;padding:0;border:0;background:transparent;cursor:pointer}
 @media(max-height:750px){.garden-h4-panel{width:min(750px,100%,calc((100dvh - 280px)*1.72))}.garden-h4-title{margin-bottom:5px}.garden-h4-tools{margin:6px}.garden-h4-tools button{min-height:48px;padding:5px}.garden-h4-tools img{height:30px}.garden-h4-instruction{margin:5px}}
-@media(max-width:600px){.garden-h4{padding:8px}.garden-h4-panel{width:100%}.garden-h4-title{font-size:18px;display:block}.garden-h4-title span{display:block;font-size:14px}.garden-h4-frame{border-width:18px 23px}.garden-h4-picture{inset:13px 14px}.garden-h4-tools button{gap:5px}.garden-h4-tools img{width:27px}.garden-h4-feedback{font-size:13px}.garden-h4-slot{width:22px}}
+@media(max-width:600px){.garden-h4{padding:8px}.garden-h4-panel{width:100%}.garden-h4-title{font-size:18px;display:block}.garden-h4-title span{display:block;font-size:14px}.garden-h4-tools button{gap:5px}.garden-h4-tools img{width:27px}.garden-h4-feedback{font-size:13px}.garden-h4-slot{width:22px}}
+@media (max-width: 600px) {
+  .garden-h4-scene {
+    --frame-block: 18px;
+    --frame-inline: 23px;
+    --picture-radius: 14px;
+  }
+}

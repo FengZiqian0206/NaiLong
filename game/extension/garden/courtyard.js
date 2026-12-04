@@ -4,7 +4,7 @@ import {markEndingMilestone} from '../../ending-score.js';
 const asset=name=>new URL('./assets/'+name,import.meta.url).href;
 export function createCourtyard({root=document.body,storage,onOpen=()=>{},onClose=()=>{},onComplete=()=>{}}={}){
  const doc=root.ownerDocument,win=doc.defaultView;
- if(!doc.querySelector('link[data-garden-h4-style]')){const l=doc.createElement('link');l.rel='stylesheet';l.href=new URL('./garden.css?v=20261204-level56',import.meta.url).href;l.dataset.gardenH4Style='';doc.head.append(l);}
+ if(!doc.querySelector('link[data-garden-h4-style]')){const l=doc.createElement('link');l.rel='stylesheet';l.href=new URL('./garden.css?v=20261204-courtyard-frame',import.meta.url).href;l.dataset.gardenH4Style='';doc.head.append(l);}
  const persistence={getItem:key=>(storage??win.localStorage).getItem(key),setItem:(key,value)=>(storage??win.localStorage).setItem(key,value)};
  const overlay=doc.createElement('div');overlay.className='garden-h4';overlay.hidden=true;
  overlay.innerHTML=`<section class="garden-h4-panel" role="dialog" aria-modal="true" aria-label="留给自己的小院 / A garden of your own" tabindex="-1">
