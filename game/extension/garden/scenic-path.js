@@ -28,6 +28,13 @@ export function createScenicPath(h,getStage){
    fade=Math.min(1,fade+(unlocked?dt/.9:0));layer.visible(true);
    if(!close&&!lift&&(atEntry()||atView()))h.prompt('E',{x:atView()?1140:850,y:atView()?310:423});
    const c=layer.ctx;c.clearRect(0,0,375,215);c.save();c.translate(-805,-290);c.lineCap='round';
+   // A pool of light follows the existing stone bridge beneath the E prompt.
+   // It marks the potential boarding point without revealing a solid bridge.
+   c.save();c.translate(SCENIC_ENTRY.x,SCENIC_ENTRY.feet);c.rotate(-.43);
+   c.globalAlpha=(atEntry()?1:.18)*(.78+.12*Math.sin(clock*2));
+   const pool=c.createLinearGradient(-43,0,43,0);pool.addColorStop(0,'#f0c5f000');pool.addColorStop(.32,'#edc9ee88');pool.addColorStop(.5,'#fff0bddd');pool.addColorStop(.68,'#edc9ee88');pool.addColorStop(1,'#f0c5f000');
+   c.fillStyle=pool;c.shadowColor='#ffe3aa';c.shadowBlur=15;c.beginPath();c.ellipse(0,0,43,11,0,0,Math.PI*2);c.fill();
+   c.strokeStyle='#fff0c8bb';c.lineWidth=1.3;c.beginPath();c.ellipse(0,0,27,5,0,0,Math.PI*2);c.stroke();c.restore();
    const g=c.createLinearGradient(830,0,870,0);g.addColorStop(0,'#d7c1ef00');g.addColorStop(.5,unlocked?'#ffdda97a':'#d6b6f25a');g.addColorStop(1,'#d7c1ef00');c.fillStyle=g;c.fillRect(830,398,40,77);
    c.strokeStyle=unlocked?'#ffe6b9aa':'#ebd1ef77';c.lineWidth=1.2;
    for(let i=0;i<4;i++){const x=837+i*8;c.beginPath();c.moveTo(x,474);c.bezierCurveTo(x+5,451,x-4,430,x+2,402);c.stroke();}

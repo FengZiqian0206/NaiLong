@@ -1,4 +1,4 @@
-import {createScenicPath} from './scenic-path.js?v=20261204-level56';
+import {createScenicPath} from './scenic-path.js?v=20261204-level56-polish';
 import * as THREE from '../../../vendor/three.module.min.js';
 import { PANELS, worldAt } from '../../scenes.js?v=20261127e';
 import { createReflectionRun } from './reflection-state.js?v=20261202-c4-manual-run';

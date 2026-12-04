@@ -22,7 +22,7 @@ export function createStationVisit(h){
   function stop(){for(const v of voices){try{v.stop();}catch{}}voices=[];}
   function showMemory(){
     const s=run.state,advance=()=>{close=null;run.next();if(run.state.phase==='playing')showMemory();else markEndingMilestone('plate');};
-    close=npcDialog(h,{theme:'community',title:['旧站的回声 · '+(s.page+1)+'/3','Echoes of the old station'],text:memories[s.page],drawing:c=>drawMemoryObjects(c,s.page),onAdvance:advance,choices:[{label:s.page===2?['收好回忆 · 鼠标点击','Keep this memory · Click']:['鼠标点击，继续回忆','Click to continue'],choose:advance}],onCancel(){close=null;run.reset();stop();}});
+    close=npcDialog(h,{theme:'community',title:['旧站的回声 · '+(s.page+1)+'/3','Echoes of the old station'],text:memories[s.page],drawing:c=>drawMemoryObjects(c,s.page),onAdvance:advance,choices:[{label:'点击继续',choose:advance}],onCancel(){close=null;run.reset();stop();}});
   }
   return {
     interact(){

@@ -1,7 +1,7 @@
 import { scenePropAssets } from './extension/scene-props.js';
 import { placements as parkProps } from './extension/park-placements.js';
 import { placements as districtProps } from './extension/district/placements.js';
-import {createReview} from './extension/runtime.js?v=20261204-level56';
+import {createReview} from './extension/runtime.js?v=20261204-level56-polish';
 import {createCommunityMusic, MUSIC_PROP_ID} from './extension/community/index.js?v=20261204-level56';
 import { getEndingResults, markEndingMilestone, resetEndingScore } from './ending-score.js';
 import { createSceneMusic } from './scene-music.js?v=20261203-bgm';
@@ -793,8 +793,7 @@ function frame(now) {
     const point = worldAt(prompt.s, prompt.h);
     promptPoint.set(point.x, point.y, 0).project(camera);
     propHud.showPrompt({ x: (promptPoint.x + 1) * canvas.clientWidth / 2,
-      y: (1 - promptPoint.y) * canvas.clientHeight / 2, blocked: prompt.blocked, rideMode: prompt.rideMode,
-      blockedSymbol: [PANELS[4],PANELS[5]].includes(panel) ? '×' : undefined });
+      y: (1 - promptPoint.y) * canvas.clientHeight / 2, blocked: prompt.blocked, rideMode: prompt.rideMode });
     propPromptVisible = true;
   } else if (propPromptVisible) {
     propHud.showPrompt(null);
