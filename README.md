@@ -6,16 +6,16 @@
 
 **The Unnamed Realm** is a single-player 2D exploration platformer that runs in your browser. You guide a nameless traveler around a painted ring through six places inspired by stages of life. Along the way, you can piece together a family photo, help someone find their classroom, race a rival, or simply stop to play a few notes.
 
-The game's player-type assessment is designed to use the activities you choose to identify one of eight types. The result reflects what you enjoyed doing on that particular journey.
+The game uses the optional activities you complete to identify your player type. At the end of the journey, a bilingual result and a constellation chart show how you played.
 
-![Gameplay preview showing the traveler approaching the end of the painted ring](artifacts/gameplay.gif)
+![Gameplay recording of the six worlds, from platforming and dialogue to the garden courtyard and constellation results](artifacts/gameplay.gif)
 
 ## Team and Contributions
 
 | Team member | Contributions |
 | --- | --- |
 | **Ziqian Feng**<br>冯子乾 | Overall game development lead. Built the circular world map and the character movement system. |
-| **Wensi Ouyang**<br>欧阳文思 | Game planning, gameplay interactions for Worlds 1–2, and game asset design. |
+| **Wensi Ouyang**<br>欧阳文思 | Game planning, gameplay interactions for Worlds 1–2, and game asset design. Wrote in-game copy and maintained project documentation and progress records. |
 | **Yanru Meng**<br>蒙彦如 | Game art, gameplay interactions for Worlds 5–6, and game asset design. |
 | **Renji Li**<br>李仁骥 | Level layout design and gameplay interactions for Worlds 3–4. |
 
@@ -33,8 +33,16 @@ Each world offers optional activities that reveal different ways of enjoying a g
 | **2. School** | Walk a transfer student to the classroom, collect star badges to light the display, dodge falling books and climb over the stacks, or challenge a rival to a footrace. |
 | **3. Amusement Park** | Investigate a door behind a mirror, watch a puppet show, try the kart race, launch fireworks, or take a boat out to fish. |
 | **4. Work District** | Collect work gear and try walking on the ceiling, investigate an unnumbered workshop, help a courier sort parcels, restore a freight bridge, or try street volley and a rhythm challenge. |
-| **5. Community** | Explore a neighborhood around an old station, meet a resident, and play individual notes on the square's music board. |
-| **6. Garden** | Activate mirrors to form a bridge across the water, or arrange a bench, planter, and lamp in a private courtyard before reaching the final arch. |
+| **5. Community** | Listen to memories at the old station, share tea with a neighbor, or play notes on the square's music board. |
+| **6. Garden** | Run to the ribbon with a fellow traveler, use reflections to form a bridge, or arrange a bench, planter, and lamp in a private courtyard. |
+
+### In-Game Screenshots
+
+| School · Help a transfer student | Amusement Park · Watch a puppet show |
+| --- | --- |
+| ![A bilingual choice to walk a transfer student to the classroom](artifacts/screenshots/school-escort.webp) | ![An illuminated puppet performing at the Moon Puppet Theatre](artifacts/screenshots/amusement-park.webp) |
+| **Community · Listen to the old station** | **Garden · Arrange a courtyard** |
+| ![The old station memory interaction overlooking the train platform](artifacts/screenshots/community-station.webp) | ![The courtyard activity with a bench, planter, and lamp](artifacts/screenshots/garden-courtyard.webp) |
 
 ### Controls
 
@@ -49,22 +57,22 @@ Each world offers optional activities that reveal different ways of enjoying a g
 
 ## Player Types and Scoring
 
-The design gives each type **four optional scoring opportunities**, for **32 across the six worlds**. Each opportunity counts once toward a single type and is worth up to 10 points. Each type has a maximum of **40 points**. Required route actions earn zero points. Skipping an activity, failing a challenge, and taking a detour carry zero penalties.
+The game records optional objectives across eight play styles. Each completed objective counts once. For each style, the proportion of completed objectives becomes a score out of **20**, so styles with different numbers of objectives can be compared.
 
-| Code | Player type | Scoring action | Points per opportunity |
-| --- | --- | --- | --- |
-| **A** | **Curious Explorer** | Find a key and open an optional door to an unknown place. | +10 |
-| **B** | **Imaginative Dreamer** | Choose to follow an optional story through to its ending. | +10 |
-| **C** | **Determined Challenger** | Attempt an optional puzzle, bridge repair, or platforming challenge. | +5 for attempting, +5 more for succeeding |
-| **D** | **Goal-Driven Collector** | Collect a designated cosmetic item or complete a set. | +10 |
-| **E** | **Caring Companion** | Help a character complete a request. | +10 |
-| **F** | **Spirited Competitor** | Opt in and finish a ranked race or contest. Any placement earns points. | +10 |
-| **G** | **Thrill Seeker** | Complete an action or audiovisual activity, such as triggering a chain of effects. | +10 |
-| **H** | **Peaceful Soul** | Complete a quiet activity such as tending, feeding, or arranging objects. | +10 |
+| Player type | Example activity |
+| --- | --- |
+| **Curious Explorer** | Find a key and open an optional door. |
+| **Imaginative Dreamer** | Watch the complete puppet show or listen to the old station's memories. |
+| **Determined Challenger** | Get past the falling books or restore a bridge. |
+| **Goal-Driven Collector** | Collect school badges or complete a set of work gear. |
+| **Caring Companion** | Walk the transfer student to class or share tea with a neighbor. |
+| **Spirited Competitor** | Win the school footrace or the kart race. |
+| **Seeker of Fresh Experiences** | Launch fireworks or play notes on the community music board. |
+| **Peaceful Soul** | Tend to flowers, fish by the lake, or arrange the garden courtyard. |
 
-The highest score determines a single result. If several types share the highest score, the final prompt asks which of the corresponding activities you would most like to do. That choice determines the result. The same prompt applies if all scores are zero.
+The highest score determines the result. Ties appear as a hybrid result with arrows to browse the tied types. You can also open the Player Gallery to see all eight profiles.
 
-**Build status.** The public build includes the six-world route and closes with an animated view of the ring. The journey-wide score comparison and player-type result screen are planned features.
+![The Caring Companion result with bilingual labels and the eight scores shown inside the painted world ring](artifacts/screenshots/journey-results.webp)
 
 ## Run Locally
 
