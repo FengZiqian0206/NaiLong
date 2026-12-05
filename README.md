@@ -68,11 +68,9 @@ Each world offers optional activities that reveal different ways of enjoying a g
 | **Seeker of Fresh Experiences** | Launch fireworks or play notes on the community music board. |
 | **Peaceful Soul** | Tend to flowers, fish by the lake, or arrange the garden courtyard. |
 
-![The Caring Companion result with bilingual labels and the eight scores shown inside the painted world ring](artifacts/screenshots/journey-results.webp)
-
-### Player Gallery
-
-![All eight bilingual player profiles in the in-game Player Gallery, each with its own illustrated character portrait](artifacts/screenshots/player-gallery.webp)
+| Constellation Results | Player Gallery |
+| --- | --- |
+| <a href="artifacts/screenshots/journey-results.webp"><img src="artifacts/screenshots/journey-results.webp" width="400" alt="The Caring Companion result with bilingual labels and eight scores inside the painted world ring."></a> | <a href="artifacts/screenshots/player-gallery.webp"><img src="artifacts/screenshots/player-gallery.webp" width="365" alt="All eight bilingual player profiles with their illustrated character portraits."></a> |
 
 ## Player-Type Test Logic
 
