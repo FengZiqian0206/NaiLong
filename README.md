@@ -8,9 +8,7 @@ Discover your player type in **The Unnamed Realm**, a browser-based exploration 
 
 At the end, you receive a bilingual report on your adventure. A constellation chart shows how the optional activities you completed shaped your scores across eight play styles, and your player profile describes the play style you gravitated toward.
 
-| Journey Finale | The Six Worlds |
-| --- | --- |
-| <img src="artifacts/gameplay.gif" width="440" alt="The traveler reaches the final gate. Lines extend into the ring and reveal the player report."> | <img src="artifacts/screenshots/six-worlds.webp" width="440" alt="Panoramic maps of Home, School, Amusement Park, Work District, Community, and Garden."> |
+<img src="artifacts/gameplay.gif" width="440" alt="The traveler reaches the final gate. Lines extend into the ring and reveal the player report.">
 
 ## Team and Contributions
 
@@ -29,14 +27,14 @@ Each world offers optional activities that reveal different ways of enjoying a g
 
 ## The Six Worlds
 
-| World | Activities in the playable build |
-| --- | --- |
-| **1. Home** | Gather three fragments to restore a family photo and turn it over to read the bilingual note. Find a key that brings nightfall near the red door, or return the dog's missing bell. |
-| **2. School** | Walk a transfer student to the classroom, collect star badges to light the display, dodge falling books and climb over the stacks, or challenge a rival to a footrace. |
-| **3. Amusement Park** | Investigate a door behind a mirror, watch a puppet show, try the kart race, launch fireworks, or take a boat out to fish. |
-| **4. Work District** | Collect work gear and try walking on the ceiling, investigate an unnumbered workshop, help a courier sort parcels, restore a freight bridge, or try street volley and a rhythm challenge. |
-| **5. Community** | Listen to memories at the old station, share tea with a neighbor, or play notes on the square's music board. |
-| **6. Garden** | Run to the ribbon with a fellow traveler, use reflections to form a bridge, or arrange a bench, planter, and lamp in a private courtyard. |
+| World | Activities in the playable build | Scene |
+| --- | --- | --- |
+| **1. Home** | Gather three fragments to restore a family photo and turn it over to read the bilingual note. Find a key that brings nightfall near the red door, or return the dog's missing bell. | <img src="artifacts/screenshots/world-home.webp" width="360" alt="Home at night, with the red door, family photo frame, and dog."> |
+| **2. School** | Walk a transfer student to the classroom, collect star badges to light the display, dodge falling books and climb over the stacks, or challenge a rival to a footrace. | |
+| **3. Amusement Park** | Investigate a door behind a mirror, watch a puppet show, try the kart race, launch fireworks, or take a boat out to fish. | <img src="artifacts/screenshots/world-amusement-park.webp" width="360" alt="The illuminated theatre, Ferris wheel, and lakeside stalls at the amusement park."> |
+| **4. Work District** | Collect work gear and try walking on the ceiling, investigate an unnumbered workshop, help a courier sort parcels, restore a freight bridge, or try street volley and a rhythm challenge. | <img src="artifacts/screenshots/world-work-district.webp" width="360" alt="The Work District's red skyline, overhead cables, and staggered platforms."> |
+| **5. Community** | Listen to memories at the old station, share tea with a neighbor, or play notes on the square's music board. | <img src="artifacts/screenshots/world-community.webp" width="360" alt="The rainy Community with an old station, a train, and the neighbor's tea table."> |
+| **6. Garden** | Run to the ribbon with a fellow traveler, use reflections to form a bridge, or arrange a bench, planter, and lamp in a private courtyard. | <img src="artifacts/screenshots/world-garden.webp" width="360" alt="The Garden's pastel greenhouse, waterfalls, and stone bridge."> |
 
 ### In-Game Screenshots
 
@@ -57,9 +55,7 @@ Each world offers optional activities that reveal different ways of enjoying a g
 | **R** | Restart |
 | **F / Esc** | Toggle fullscreen with F or exit with Esc |
 
-## Player Types and Scoring
-
-The game records optional objectives across eight play styles. Each completed objective counts once. For each style, the proportion of completed objectives becomes a score out of **20**, so styles with different numbers of objectives can be compared.
+## Player Types
 
 | Player type | Example activity |
 | --- | --- |
@@ -72,13 +68,28 @@ The game records optional objectives across eight play styles. Each completed ob
 | **Seeker of Fresh Experiences** | Launch fireworks or play notes on the community music board. |
 | **Peaceful Soul** | Tend to flowers, fish by the lake, or arrange the garden courtyard. |
 
-The highest score determines the result. Ties appear as a hybrid result with arrows to browse the tied types.
-
 ![The Caring Companion result with bilingual labels and the eight scores shown inside the painted world ring](artifacts/screenshots/journey-results.webp)
 
 ### Player Gallery
 
 ![All eight bilingual player profiles in the in-game Player Gallery, each with its own illustrated character portrait](artifacts/screenshots/player-gallery.webp)
+
+## Player-Type Test Logic
+
+Each completed objective counts once toward its category. Every category has a maximum of **20 points**. Categories with four objectives award **5 points** per objective, while categories with three award **20/3 points** per objective. The constellation chart displays all eight scores. The highest score determines the player type. Ties produce a hybrid result with arrows to browse the tied types.
+
+| Category | Objectives in the scoring design | Points per objective |
+| --- | --- | --- |
+| **Exploration** | Open each of the first three optional doors. The final-scene door is planned for a later version of the assessment. | **20/3** per door |
+| **Narrative** | Reassemble the family photo, piece together the letter, watch the full puppet show, and read the memories at the old station sign. | **5** each |
+| **Challenge** | Clear the falling-books challenge, use refraction to find the key inside the mirror, restore the freight bridge, and light the bridge over the water. | **5** each |
+| **Collection** | Collect all three items in each set. The four sets are clothing, medals, work gear, and gardening gear. | **5** per complete set |
+| **Brotherhood** | Return the dog's bell, walk the transfer student to the classroom, and help the courier finish placing the parcels. Helping the old neighbor place the teapot is planned for a later version of the assessment. | **20/3** each |
+| **Competition** | Win the school footrace, the kart race, and the street pinball match. A win in the Garden race is planned for a later version of the assessment. | **20/3** per win |
+| **Sensation** | Launch the fireworks, hit all eight targets in the resonant-barrel challenge, play at least eight notes at the music station, and light up the final bridge. | **5** each |
+| **Leisure** | Water both flowerpots, catch one fish, collect the gardening set and tidy the garden, and change at least one courtyard placement before saving the arrangement. | **5** each |
+
+The playable build also scores the neighbor's tea visit and completion of the cooperative Garden run, so **Brotherhood** and **Competition** currently award **5 points** per objective in the game. A saved courtyard arrangement earns credit regardless of how many placements changed. [Scoring implementation](game/ending-score.js)
 
 ## Run Locally
 
