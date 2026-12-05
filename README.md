@@ -4,11 +4,13 @@
 
 ## About the Game
 
-**The Unnamed Realm** is a single-player 2D exploration platformer that runs in your browser. You guide a nameless traveler around a painted ring through six places inspired by stages of life. Along the way, you can piece together a family photo, help someone find their classroom, race a rival, or simply stop to play a few notes.
+Discover your player type in **The Unnamed Realm**, a browser-based exploration platformer. Guide a nameless traveler around a painted ring and explore its six worlds at your own pace. You choose which paths to investigate, whom to help, and which challenges to take on.
 
-The game uses the optional activities you complete to identify your player type. At the end of the journey, a bilingual result and a constellation chart show how you played.
+At the end, you receive a bilingual report on your adventure. A constellation chart shows how the optional activities you completed shaped your scores across eight play styles, and your player profile describes the play style you gravitated toward.
 
-![Gameplay recording of the six worlds, from platforming and dialogue to the garden courtyard and constellation results](artifacts/gameplay.gif)
+| Journey Finale | The Six Worlds |
+| --- | --- |
+| <img src="artifacts/gameplay.gif" width="440" alt="The traveler reaches the final gate. Lines extend into the ring and reveal the player report."> | <img src="artifacts/screenshots/six-worlds.webp" width="440" alt="Panoramic maps of Home, School, Amusement Park, Work District, Community, and Garden."> |
 
 ## Team and Contributions
 
@@ -70,9 +72,13 @@ The game records optional objectives across eight play styles. Each completed ob
 | **Seeker of Fresh Experiences** | Launch fireworks or play notes on the community music board. |
 | **Peaceful Soul** | Tend to flowers, fish by the lake, or arrange the garden courtyard. |
 
-The highest score determines the result. Ties appear as a hybrid result with arrows to browse the tied types. You can also open the Player Gallery to see all eight profiles.
+The highest score determines the result. Ties appear as a hybrid result with arrows to browse the tied types.
 
 ![The Caring Companion result with bilingual labels and the eight scores shown inside the painted world ring](artifacts/screenshots/journey-results.webp)
+
+### Player Gallery
+
+![All eight bilingual player profiles in the in-game Player Gallery, each with its own illustrated character portrait](artifacts/screenshots/player-gallery.webp)
 
 ## Run Locally
 
